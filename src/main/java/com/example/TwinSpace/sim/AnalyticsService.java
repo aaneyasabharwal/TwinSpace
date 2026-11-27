@@ -87,7 +87,9 @@ public class AnalyticsService {
             double util = teaching.isEmpty() || info.capacity() == 0 ? 0
                     : teaching.stream().mapToInt(r -> r.occupancy).average().orElse(0) / info.capacity();
             boolean server = "SERVER_ROOM".equals(info.type());
-            double hot = list.stream().filter(r -> server ? r.temperature >= 26 : r.temperature >= 29 && r.occupancy > 0).count() * SAMPLE_HOURS;
+            boolean conditioned = !"UTILITY".equals(info.type());
+            double hot = !conditioned ? 0 : list.stream()
+                    .filter(r -> server ? r.temperature >= 26 : r.temperature >= 29 && r.occupancy > 0).count() * SAMPLE_HOURS;
             double air = list.stream().filter(r -> r.co2 >= 1000).count() * SAMPLE_HOURS;
             ranks.add(new Dtos.RoomRank(id, info.code(), info.name(), r1(energy), Math.round(util * 1000) / 10.0, hot, air));
         });
@@ -102,7 +104,8 @@ public class AnalyticsService {
                 .ifPresent(r -> insights.add(String.format("%s was too warm for %.1f h. Check its AC capacity and setpoint.", r.name(), r.hotHours())));
         ranks.stream().filter(r -> r.poorAirHours() > 0).max(Comparator.comparingDouble(Dtos.RoomRank::poorAirHours))
                 .ifPresent(r -> insights.add(String.format("%s had poor air quality (CO₂ ≥ 1000 ppm) for %.1f h.", r.name(), r.poorAirHours())));
-        ranks.stream().filter(r -> roomInfo.get(r.roomId()).capacity() >= 20)
+        Set<String> teaching = Set.of("CLASSROOM", "LECTURE_HALL", "SEMINAR_HALL", "COMPUTER_LAB", "SCIENCE_LAB");
+        ranks.stream().filter(r -> teaching.contains(roomInfo.get(r.roomId()).type()))
                 .min(Comparator.comparingDouble(Dtos.RoomRank::utilisation))
                 .ifPresent(r -> insights.add(String.format("%s is the least-used teaching space (%.0f%% average occupancy, 9:00 to 17:00).", r.name(), r.utilisation())));
 

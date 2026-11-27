@@ -692,17 +692,17 @@
   function updateOverview() {
     if (!S.ov || S.selected) return;
     const tb = S.ov.el.querySelector('[data-i="floors"]');
-    tb.innerHTML = [...S.model.floors].sort((a, b) => b.level - a.level).map(f => {
+    setHtml(tb, [...S.model.floors].sort((a, b) => b.level - a.level).map(f => {
       const st = floorStats(f);
       const temps = f.rooms.map(r => S.live.rooms[r.id].temperature);
       const avg = temps.reduce((a, b) => a + b, 0) / temps.length;
       return `<tr class="clickable" data-floor="${f.id}"><td>${esc(f.name)}</td><td>${st.occ}</td><td>${fmtKw(st.w)} kW</td><td>${avg.toFixed(1)} °C</td><td>${st.alerts ? `<span class="badge">${sevIcon(st.worst)}${st.alerts}</span>` : '—'}</td></tr>`;
-    }).join('');
+    }).join(''));
     const hot = Object.values(S.live.rooms).sort((a, b) => b.temperature - a.temperature).slice(0, 3);
-    S.ov.el.querySelector('[data-i="hot"]').innerHTML = hot.map(l => {
+    setHtml(S.ov.el.querySelector('[data-i="hot"]'), hot.map(l => {
       const r = S.rooms[l.id];
       return `<div class="room-alert" data-room="${r.id}" style="cursor:pointer">${sevIcon(l.health)}<div><b>${esc(r.name)} · ${l.temperature.toFixed(1)} °C</b><span>${l.occupancy}/${r.capacity} people · ${l.co2} ppm · ${fmtKw(l.power)} kW</span></div></div>`;
-    }).join('');
+    }).join(''));
     S.ov.power.update(S.bHist, S.bFc ? S.bFc.points : []);
     S.ov.occ.update(S.bHist);
     S.ov.temp.update(S.bHist);
@@ -914,8 +914,8 @@
     if (S.alertFilter === 'active') alerts = alerts.filter(a => a.active);
     const rank = { CRITICAL: 0, WARNING: 1, INFO: 2 };
     if (S.alertFilter === 'active') alerts = [...alerts].sort((a, b) => rank[a.severity] - rank[b.severity] || b.id - a.id);
-    if (!alerts.length) { list.innerHTML = `<li class="empty">${sevIcon('OK')} No ${S.alertFilter === 'active' ? 'active ' : ''}alerts — all systems nominal</li>`; return; }
-    list.innerHTML = alerts.map(a => {
+    if (!alerts.length) { setHtml(list, `<li class="empty">${sevIcon('OK')} No ${S.alertFilter === 'active' ? 'active ' : ''}alerts. All systems normal.</li>`); return; }
+    setHtml(list, alerts.map(a => {
       const r = a.roomId ? S.rooms[a.roomId] : null;
       return `<li class="alert-item ${a.active ? '' : 'resolved'} ${a.acknowledged ? 'acked' : ''}" data-room="${a.roomId || ''}">
         ${sevIcon(a.severity)}
@@ -923,11 +923,18 @@
         <div class="a-meta">${sevName(a.severity)} · ${r ? esc(r.floorName) + ' · ' : ''}raised ${a.raisedAt}${a.resolvedAt ? ' · resolved ' + a.resolvedAt : ''}</div></div>
         <div class="alert-actions">${a.active && !a.acknowledged ? `<button class="btn" data-ack="${a.id}">Acknowledge</button>` : ''}${a.deviceId && a.active ? `<button class="btn primary" data-repair="${a.deviceId}">Repair</button>` : ''}</div>
       </li>`;
-    }).join('');
+    }).join(''));
   }
 
   function renderLog() {
-    $('#logList').innerHTML = S.snap.log.map(l => `<li><span class="t">${l.time}</span><span class="lv ${l.level}"></span><span>${esc(l.text)}</span></li>`).join('');
+    setHtml($('#logList'), S.snap.log.map(l => `<li><span class="t">${l.time}</span><span class="lv ${l.level}"></span><span>${esc(l.text)}</span></li>`).join(''));
+  }
+
+  /** Replace an element's HTML only when it changed, so buttons aren't swapped out from under a click. */
+  function setHtml(el, html) {
+    if (el._html === html) return;
+    el._html = html;
+    el.innerHTML = html;
   }
 
   // ------------------------------------------------------------------ controls

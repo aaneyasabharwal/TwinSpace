@@ -79,11 +79,11 @@ public class AssistantService {
         Dtos.Summary s = c.snap.summary();
         long crit = c.snap.alerts().stream().filter(a -> a.active() && a.severity().equals("CRITICAL")).count();
         StringBuilder b = new StringBuilder();
-        b.append(String.format("At %s (%s), outdoors it is %.1f °C.%n", c.snap.simTime(), c.snap.simDate(), c.snap.outdoorTemp()));
-        b.append(String.format("• %d of %d seats are in use (%.0f%%).%n", s.occupancy(), s.capacity(), 100.0 * s.occupancy() / s.capacity()));
-        b.append(String.format("• Average indoor temperature is %.1f °C. Average CO₂ is %d ppm (%s).%n", s.avgTemp(), s.avgCo2(), co2Label(s.avgCo2())));
-        b.append(String.format("• The building draws %.1f kW and has used %.0f kWh today.%n", s.powerKw(), s.energyKwh()));
-        b.append(String.format("• %d of %d devices are on and %d are faulty.%n", s.devicesOn(), s.devicesTotal(), s.devicesFault()));
+        b.append(String.format("At %s (%s), outdoors it is %.1f °C.\n", c.snap.simTime(), c.snap.simDate(), c.snap.outdoorTemp()));
+        b.append(String.format("• %d of %d seats are in use (%.0f%%).\n", s.occupancy(), s.capacity(), 100.0 * s.occupancy() / s.capacity()));
+        b.append(String.format("• Average indoor temperature is %.1f °C. Average CO₂ is %d ppm (%s).\n", s.avgTemp(), s.avgCo2(), co2Label(s.avgCo2())));
+        b.append(String.format("• The building draws %.1f kW and has used %.0f kWh today.\n", s.powerKw(), s.energyKwh()));
+        b.append(String.format("• %d of %d devices are on and %d are faulty.\n", s.devicesOn(), s.devicesTotal(), s.devicesFault()));
         b.append(s.activeAlerts() == 0 ? "• No active alerts. Everything is within normal limits."
                 : String.format("• %d active alert%s, %d of them critical. Ask \"which rooms need attention?\" for details.",
                 s.activeAlerts(), s.activeAlerts() == 1 ? "" : "s", crit));
@@ -123,7 +123,7 @@ public class AssistantService {
                 .filter(l -> !c.rooms.get(l.id()).type().equals("UTILITY"))
                 .sorted(Comparator.comparingDouble(Dtos.RoomLive::temperature).reversed()).toList();
         StringBuilder b = new StringBuilder("Warmest rooms right now:\n");
-        sorted.stream().limit(4).forEach(l -> b.append(String.format("• %s: %.1f °C, %d people, setpoint %.1f °C%n",
+        sorted.stream().limit(4).forEach(l -> b.append(String.format("• %s: %.1f °C, %d people, setpoint %.1f °C\n",
                 c.rooms.get(l.id()).name(), l.temperature(), l.occupancy(), l.setpoint())));
         Dtos.RoomLive coolest = sorted.get(sorted.size() - 1);
         b.append(String.format("Coolest is %s at %.1f °C. The building average is %.1f °C, against %.1f °C outdoors.",
@@ -135,7 +135,7 @@ public class AssistantService {
         List<Dtos.RoomLive> sorted = c.live.values().stream()
                 .sorted(Comparator.comparingInt(Dtos.RoomLive::co2).reversed()).limit(4).toList();
         StringBuilder b = new StringBuilder("Highest CO₂ levels (above 1000 ppm means poor ventilation):\n");
-        sorted.forEach(l -> b.append(String.format("• %s: %d ppm (%s), %d people%n", c.rooms.get(l.id()).name(), l.co2(), co2Label(l.co2()), l.occupancy())));
+        sorted.forEach(l -> b.append(String.format("• %s: %d ppm (%s), %d people\n", c.rooms.get(l.id()).name(), l.co2(), co2Label(l.co2()), l.occupancy())));
         return new Dtos.AskResponse(b.toString().trim(), sorted.stream().map(Dtos.RoomLive::id).toList(), SUGGESTIONS);
     }
 
@@ -143,10 +143,10 @@ public class AssistantService {
         List<Dtos.RoomLive> top = c.live.values().stream()
                 .sorted(Comparator.comparingDouble(Dtos.RoomLive::power).reversed()).limit(4).toList();
         Dtos.BuildingForecast f = analytics.buildingForecast();
-        StringBuilder b = new StringBuilder(String.format("The building draws %.1f kW and has used %.0f kWh today (about ₹%,.0f at ₹8/kWh).%n",
+        StringBuilder b = new StringBuilder(String.format("The building draws %.1f kW and has used %.0f kWh today (about ₹%,.0f at ₹8/kWh).\n",
                 c.snap.summary().powerKw(), c.snap.summary().energyKwh(), c.snap.summary().energyKwh() * 8));
         b.append("Biggest loads right now:\n");
-        top.forEach(l -> b.append(String.format("• %s: %.1f kW%n", c.rooms.get(l.id()).name(), l.power() / 1000)));
+        top.forEach(l -> b.append(String.format("• %s: %.1f kW\n", c.rooms.get(l.id()).name(), l.power() / 1000)));
         f.insights().forEach(i -> b.append("• ").append(i).append('\n'));
         return new Dtos.AskResponse(b.toString().trim(), top.stream().map(Dtos.RoomLive::id).toList(), SUGGESTIONS);
     }
@@ -158,7 +158,7 @@ public class AssistantService {
         double wasteW = 0;
         for (Dtos.RoomLive l : c.live.values()) {
             if (l.occupancy() > 0) continue;
-            List<Device> on = dbr.get(l.id()).stream().filter(d -> d.isOn() && !d.type.alwaysOn).toList();
+            List<Device> on = dbr.get(l.id()).stream().filter(d -> d.isOn() && !d.isEssential()).toList();
             if (on.isEmpty()) continue;
             double w = on.stream().mapToDouble(d -> c.devLive.get(d.id).watts()).sum();
             wasteW += w;
@@ -168,10 +168,10 @@ public class AssistantService {
         }
         StringBuilder b = new StringBuilder();
         if (tips.isEmpty()) b.append("No devices are running in empty rooms right now.\n");
-        else b.append(String.format("About %.1f kW is going to empty rooms right now:%n", wasteW / 1000)).append(String.join("\n", tips)).append('\n');
+        else b.append(String.format("About %.1f kW is going to empty rooms right now:\n", wasteW / 1000)).append(String.join("\n", tips)).append('\n');
         if (!c.snap.settings().smartMode()) b.append("• Turn on Smart energy mode to switch off rooms that have been empty for 15 minutes automatically.\n");
         c.live.values().stream().filter(l -> l.setpoint() < 23 && !c.rooms.get(l.id()).type().equals("SERVER_ROOM"))
-                .forEach(l -> b.append(String.format("• %s has a %.1f °C setpoint. Each degree warmer saves about 6%% of AC energy.%n", c.rooms.get(l.id()).name(), l.setpoint())));
+                .forEach(l -> b.append(String.format("• %s has a %.1f °C setpoint. Each degree warmer saves about 6%% of AC energy.\n", c.rooms.get(l.id()).name(), l.setpoint())));
         b.append("• Open the Analytics view to see each room's energy and how much its space is used.");
         return new Dtos.AskResponse(b.toString().trim(), ids, SUGGESTIONS);
     }
@@ -182,7 +182,7 @@ public class AssistantService {
                 .filter(r -> c.live.get(r.id()).occupancy() == 0).toList();
         if (free.isEmpty()) return new Dtos.AskResponse("Every teaching space is in use right now.", List.of(), SUGGESTIONS);
         StringBuilder b = new StringBuilder(free.size() + " teaching space" + (free.size() > 1 ? "s are" : " is") + " free right now:\n");
-        free.forEach(r -> b.append(String.format("• %s (%s, %s), seats %d%n", r.name(), r.code(), c.floorOf.get(r.id()), r.capacity())));
+        free.forEach(r -> b.append(String.format("• %s (%s, %s), seats %d\n", r.name(), r.code(), c.floorOf.get(r.id()), r.capacity())));
         return new Dtos.AskResponse(b.toString().trim(), free.stream().map(Dtos.RoomDto::id).toList(), SUGGESTIONS);
     }
 
@@ -192,8 +192,8 @@ public class AssistantService {
                 .limit(5).toList();
         Dtos.Summary s = c.snap.summary();
         if (top.isEmpty()) return new Dtos.AskResponse("The building is empty right now.", List.of(), SUGGESTIONS);
-        StringBuilder b = new StringBuilder(String.format("%d people in the building (%.0f%% of capacity). Fullest rooms:%n", s.occupancy(), 100.0 * s.occupancy() / s.capacity()));
-        top.forEach(l -> b.append(String.format("• %s: %d / %d%n", c.rooms.get(l.id()).name(), l.occupancy(), c.rooms.get(l.id()).capacity())));
+        StringBuilder b = new StringBuilder(String.format("%d people in the building (%.0f%% of capacity). Fullest rooms:\n", s.occupancy(), 100.0 * s.occupancy() / s.capacity()));
+        top.forEach(l -> b.append(String.format("• %s: %d / %d\n", c.rooms.get(l.id()).name(), l.occupancy(), c.rooms.get(l.id()).capacity())));
         return new Dtos.AskResponse(b.toString().trim(), top.stream().map(Dtos.RoomLive::id).toList(), SUGGESTIONS);
     }
 
@@ -201,10 +201,10 @@ public class AssistantService {
         if (room != null) {
             Dtos.RoomForecast f = engine.forecast(room.id());
             Dtos.ForecastPoint last = f.points().get(f.points().size() - 1);
-            StringBuilder b = new StringBuilder(String.format("Forecast for %s for the next hour, to %s:%n", room.name(), last.time()));
-            b.append(String.format("• Temperature: %.1f → %.1f °C%n", c.live.get(room.id()).temperature(), last.temperature()));
-            b.append(String.format("• CO₂: %d → %d ppm%n", c.live.get(room.id()).co2(), last.co2()));
-            b.append(String.format("• Occupancy: %d → %d people (from the timetable)%n", c.live.get(room.id()).occupancy(), last.occupancy()));
+            StringBuilder b = new StringBuilder(String.format("Forecast for %s for the next hour, to %s:\n", room.name(), last.time()));
+            b.append(String.format("• Temperature: %.1f → %.1f °C\n", c.live.get(room.id()).temperature(), last.temperature()));
+            b.append(String.format("• CO₂: %d → %d ppm\n", c.live.get(room.id()).co2(), last.co2()));
+            b.append(String.format("• Occupancy: %d → %d people (from the timetable)\n", c.live.get(room.id()).occupancy(), last.occupancy()));
             f.insights().forEach(i -> b.append("• ").append(i).append('\n'));
             return new Dtos.AskResponse(b.toString().trim(), List.of(room.id()), SUGGESTIONS);
         }
@@ -219,7 +219,7 @@ public class AssistantService {
         Dtos.Analytics a = analytics.analytics(null, 7);
         StringBuilder b = new StringBuilder("From " + a.samples() + " stored readings over the last " + a.days() + " days:\n");
         a.insights().forEach(i -> b.append("• ").append(i).append('\n'));
-        a.daily().forEach(d -> b.append(String.format("• %s: %.0f kWh, peak %.1f kW, max %.1f °C%n", d.date(), d.energyKwh(), d.peakPowerKw(), d.maxTemp())));
+        a.daily().forEach(d -> b.append(String.format("• %s: %.0f kWh, peak %.1f kW, max %.1f °C\n", d.date(), d.energyKwh(), d.peakPowerKw(), d.maxTemp())));
         return new Dtos.AskResponse(b.toString().trim(), List.of(), SUGGESTIONS);
     }
 
@@ -228,10 +228,10 @@ public class AssistantService {
         List<Device> ds = engine.devicesByRoomView().get(r.id());
         long on = ds.stream().filter(Device::isOn).count();
         List<String> faulty = ds.stream().filter(d -> d.status == DeviceStatus.FAULT).map(d -> d.name).toList();
-        StringBuilder b = new StringBuilder(String.format("%s (%s, %s): status %s.%n", r.name(), r.code(), c.floorOf.get(r.id()), sevName(l.health())));
-        b.append(String.format("• %.1f °C (setpoint %.1f °C), %.0f%% humidity, CO₂ %d ppm (%s)%n", l.temperature(), l.setpoint(), l.humidity(), l.co2(), co2Label(l.co2())));
-        b.append(String.format("• %d / %d people, %d lux%n", l.occupancy(), r.capacity(), l.lux()));
-        b.append(String.format("• %d of %d devices on, drawing %.1f kW (%.1f kWh today)%n", on, ds.size(), l.power() / 1000, l.energyKwh()));
+        StringBuilder b = new StringBuilder(String.format("%s (%s, %s): status %s.\n", r.name(), r.code(), c.floorOf.get(r.id()), sevName(l.health())));
+        b.append(String.format("• %.1f °C (setpoint %.1f °C), %.0f%% humidity, CO₂ %d ppm (%s)\n", l.temperature(), l.setpoint(), l.humidity(), l.co2(), co2Label(l.co2())));
+        b.append(String.format("• %d / %d people, %d lux\n", l.occupancy(), r.capacity(), l.lux()));
+        b.append(String.format("• %d of %d devices on, drawing %.1f kW (%.1f kWh today)\n", on, ds.size(), l.power() / 1000, l.energyKwh()));
         if (!faulty.isEmpty()) b.append("• Faulty: ").append(String.join(", ", faulty)).append('\n');
         c.snap.alerts().stream().filter(a -> a.active() && Objects.equals(a.roomId(), r.id()))
                 .forEach(a -> b.append("• Alert: ").append(a.title()).append(" (").append(a.message()).append(")\n"));

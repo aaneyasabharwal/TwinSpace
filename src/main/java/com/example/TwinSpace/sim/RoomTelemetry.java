@@ -20,6 +20,8 @@ final class RoomTelemetry {
     /** Simulated minutes since the anomaly detector last fired for this room. */
     double anomalyQuietMinutes = 999;
     String anomalyText;
+    /** Simulated epoch minute of the last on/off change in this room (faults excluded). */
+    long lastDeviceChange = Long.MIN_VALUE / 2;
     final Deque<Dtos.RoomPoint> history = new ArrayDeque<>();
 
     RoomTelemetry(double temperature) {

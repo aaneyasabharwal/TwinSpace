@@ -29,4 +29,9 @@ public class Device {
     public Device watts(double w) { this.ratedWatts = w; return this; }
 
     public boolean isOn() { return status == DeviceStatus.ON; }
+
+    /** Must run 24x7: never switched off by occupants, smart mode or "all off" (e.g. server-room cooling). */
+    public boolean isEssential() {
+        return type.alwaysOn || (type == DeviceType.AC && room != null && room.type == RoomType.SERVER_ROOM);
+    }
 }

@@ -90,7 +90,10 @@ public class TwinEngine {
         // Resume the simulated clock after stored history (e.g. on PostgreSQL); otherwise backfill two days
         // of history so analytics and predictions have data to work with from the first page load.
         Optional<SensorReading> latest = readingRepo.findTopByOrderBySimTimeDesc();
-        LocalDateTime start = LocalDate.now().atTime(7, 30);
+        // Start on the most recent weekday so a fresh demo shows a normal teaching day.
+        LocalDate day = LocalDate.now();
+        while (day.getDayOfWeek() == DayOfWeek.SATURDAY || day.getDayOfWeek() == DayOfWeek.SUNDAY) day = day.minusDays(1);
+        LocalDateTime start = day.atTime(7, 30);
         simTime = latest.map(r -> r.simTime.plusMinutes(15)).orElse(start.minusDays(2));
         outdoorTemp = outdoor(simTime);
         for (Room r : rooms.values()) {
@@ -100,6 +103,13 @@ public class TwinEngine {
         if (latest.isEmpty()) {
             while (simTime.isBefore(start.minusMinutes(90))) step(5);
         }
+        // The backfilled days had no operator: assume maintenance fixed their faults before today starts.
+        for (Device d : devices.values()) {
+            if (d.status == DeviceStatus.FAULT) {
+                setStatus(d, d.isEssential() ? DeviceStatus.ON : DeviceStatus.OFF);
+                resolve("F:" + d.id);
+            }
+        }
         for (int i = 0; i < 45; i++) step(2);
         // Start the live session with a clean log and only the alerts that are still open.
         log.clear();
@@ -107,6 +117,21 @@ public class TwinEngine {
         log("info", "Digital twin online: " + rooms.size() + " rooms, " + devices.size() + " devices monitored, "
                 + readingRepo.count() + " historical readings");
         ready = true;
+        readyLatch.countDown();
+    }
+
+    private final java.util.concurrent.CountDownLatch readyLatch = new java.util.concurrent.CountDownLatch(1);
+
+    /** Blocks API callers until the twin has finished loading (requests can arrive before startup completes). */
+    public void awaitReady() {
+        try {
+            if (!readyLatch.await(60, java.util.concurrent.TimeUnit.SECONDS)) {
+                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Digital twin is still starting");
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Interrupted");
+        }
     }
 
     @Scheduled(fixedRateString = "${twinspace.sim.tick-ms:1000}")
@@ -132,6 +157,9 @@ public class TwinEngine {
             log("info", "New simulated day: " + simTime.format(DATE));
         }
         tick++;
+        // Security does a night round at 21:00 and switches off whatever was left on in empty rooms.
+        LocalDateTime round = simTime.toLocalDate().atTime(21, 0);
+        if (!simTime.minusMinutes(minutes).isAfter(round) && simTime.isAfter(round)) nightRound();
         outdoorTemp = outdoor(simTime);
         double hour = simTime.getHour() + simTime.getMinute() / 60.0;
         double daylight = Math.max(0, Math.sin(Math.PI * (hour - 6) / 13));
@@ -151,6 +179,8 @@ public class TwinEngine {
             t.occupancy = Math.max(0, t.occupancy + (target - t.occupancy) * alpha
                     + (target > 0 ? rnd.nextGaussian() * 0.04 * r.capacity * Math.min(1, dt / 4) : 0));
             if (target == 0 && t.occupancy < 0.5) t.occupancy = 0;
+            // Only a scenario override can push a room past its rated capacity.
+            if (t.occupancyOverride == null) t.occupancy = Math.min(t.occupancy, r.capacity);
             boolean occupied = t.people() > 0;
             boolean justLeft = before2 >= 0.5 && !occupied;
             t.emptyMinutes = occupied ? 0 : t.emptyMinutes + dt;
@@ -180,7 +210,7 @@ public class TwinEngine {
             t.temperature += dt * 0.02 * (equipKw + peopleKw) / area;
             double acLoad = 0;
             if (acRunning > 0) {
-                double capacity = acRunning * 0.12 / area * dt;
+                double capacity = acRunning * 0.14 / area * dt;
                 double removal = Math.min(capacity, Math.max(0, t.temperature - r.setpoint));
                 t.temperature -= removal;
                 acLoad = capacity > 0 ? removal / capacity : 0;
@@ -191,8 +221,8 @@ public class TwinEngine {
             t.humidity += (humTarget - t.humidity) * Math.min(1, 0.05 * dt) + rnd.nextGaussian() * 0.2;
 
             boolean fansOn = ds.stream().anyMatch(d -> d.isOn() && d.type == DeviceType.FAN);
-            double vent = fansOn ? 0.06 : 0.045;
-            double co2Eq = 420 + t.occupancy * 0.6 / (area * vent);
+            double vent = fansOn ? 0.08 : 0.06;
+            double co2Eq = 420 + t.occupancy * 0.45 / (area * vent);
             t.co2 += (co2Eq - t.co2) * Math.min(1, vent * dt) + rnd.nextGaussian() * 3;
 
             boolean lightsOn = ds.stream().anyMatch(d -> d.isOn() && d.type == DeviceType.LIGHTING);
@@ -275,7 +305,7 @@ public class TwinEngine {
     private void occupantBehaviour(Room r, RoomTelemetry t, List<Device> ds, boolean occupied, boolean justLeft) {
         int people = t.people();
         for (Device d : ds) {
-            if (d.status == DeviceStatus.FAULT || d.type.alwaysOn) continue;
+            if (d.status == DeviceStatus.FAULT || d.isEssential()) continue;
             if (occupied && d.status == DeviceStatus.OFF) {
                 boolean wants = switch (d.type) {
                     case LIGHTING, FAN -> rnd.nextDouble() < 0.5;
@@ -286,7 +316,7 @@ public class TwinEngine {
                     default -> false;
                 };
                 if (wants) setStatus(d, DeviceStatus.ON);
-            } else if (justLeft && d.status == DeviceStatus.ON && rnd.nextDouble() < 0.55) {
+            } else if (justLeft && d.status == DeviceStatus.ON && rnd.nextDouble() < 0.7) {
                 setStatus(d, DeviceStatus.OFF);
             }
         }
@@ -295,12 +325,26 @@ public class TwinEngine {
     private void smartShutdown(Room r, List<Device> ds) {
         int n = 0;
         for (Device d : ds) {
-            if (d.isOn() && !d.type.alwaysOn) {
+            if (d.isOn() && !d.isEssential()) {
                 setStatus(d, DeviceStatus.OFF);
                 n++;
             }
         }
         if (n > 0) log("auto", "Smart mode switched off " + n + " device" + (n > 1 ? "s" : "") + " in empty " + r.name);
+    }
+
+    private void nightRound() {
+        int n = 0;
+        for (Room r : rooms.values()) {
+            if (telemetry.get(r.id).people() > 0) continue;
+            for (Device d : devicesByRoom.get(r.id)) {
+                if (d.isOn() && !d.isEssential()) {
+                    setStatus(d, DeviceStatus.OFF);
+                    n++;
+                }
+            }
+        }
+        if (n > 0) log("auto", "Security night round switched off " + n + " devices left on in empty rooms");
     }
 
     private double heatFraction(DeviceType type) {
@@ -335,6 +379,12 @@ public class TwinEngine {
         List<Dtos.RoomPoint> h = new ArrayList<>(t.history);
         int n = h.size();
         if (n < 40) return;
+        // Changes explained by someone switching a device or by people arriving/leaving are not anomalies.
+        long nowMin = h.get(n - 1).ts();
+        if (nowMin - t.lastDeviceChange < 12) return;
+        Dtos.RoomPoint earlier = h.get(n - 1);
+        for (int i = n - 1; i >= 0 && h.get(i).ts() >= nowMin - 10; i--) earlier = h.get(i);
+        if (Math.abs(h.get(n - 1).occupancy() - earlier.occupancy()) > Math.max(3, 0.15 * r.capacity)) return;
         int from = Math.max(1, n - 61);
         double[] dT = new double[n - from], dC = new double[n - from];
         for (int i = from; i < n; i++) {
@@ -345,7 +395,7 @@ public class TwinEngine {
         double zT = zLast(dT, 0.02), zC = zLast(dC, 2);
         double rateT = dT[dT.length - 1], rateC = dC[dC.length - 1];
         String text = null;
-        if (Math.abs(zT) > 5 && Math.abs(rateT) >= 0.12) {
+        if (Math.abs(zT) > 5 && Math.abs(rateT) >= 0.06) {
             text = String.format("Temperature %s %.2f °C/min — %.1fσ from this room's normal pattern",
                     rateT > 0 ? "rising" : "falling", Math.abs(rateT), Math.abs(zT));
         } else if (zC > 6 && rateC >= 40) {
@@ -379,7 +429,8 @@ public class TwinEngine {
 
         boolean server = r.type == RoomType.SERVER_ROOM;
         double warnT = server ? 26 : 29, critT = server ? 30 : 32;
-        boolean tempRelevant = occupied || server;
+        // Rooms without air conditioning (restrooms) cannot be cooled, so comfort alerts would be noise there.
+        boolean tempRelevant = (occupied || server) && r.type != RoomType.UTILITY;
         String tKey = "T:" + r.id;
         if (tempRelevant && t.temperature >= warnT) {
             Severity sev = t.temperature >= critT ? Severity.CRITICAL : Severity.WARNING;
@@ -407,7 +458,7 @@ public class TwinEngine {
             resolve(oKey);
         }
 
-        List<Device> running = ds.stream().filter(d -> d.isOn() && !d.type.alwaysOn).toList();
+        List<Device> running = ds.stream().filter(d -> d.isOn() && !d.isEssential()).toList();
         String wKey = "W:" + r.id;
         if (!occupied && !running.isEmpty() && t.emptyMinutes >= 30) {
             double w = running.stream().mapToDouble(d -> deviceWatts.getOrDefault(d.id, 0.0)).sum();
@@ -462,6 +513,9 @@ public class TwinEngine {
 
     private void setStatus(Device d, DeviceStatus status) {
         if (d.status == status) return;
+        if (status != DeviceStatus.FAULT && telemetry.containsKey(d.room.id)) {
+            telemetry.get(d.room.id).lastDeviceChange = epochMin(simTime);
+        }
         d.status = status;
         deviceRepo.save(d);
     }
@@ -482,7 +536,7 @@ public class TwinEngine {
     public synchronized Device repair(long deviceId) {
         Device d = device(deviceId);
         if (d.status == DeviceStatus.FAULT) {
-            setStatus(d, d.type.alwaysOn ? DeviceStatus.ON : DeviceStatus.OFF);
+            setStatus(d, d.isEssential() ? DeviceStatus.ON : DeviceStatus.OFF);
             resolve("F:" + d.id);
             log("action", "Maintenance repaired " + d.name + " in " + rooms.get(d.room.id).name);
         }
@@ -523,7 +577,7 @@ public class TwinEngine {
         Room r = room(roomId);
         int n = 0;
         for (Device d : devicesByRoom.get(roomId)) {
-            if (d.isOn() && !d.type.alwaysOn) {
+            if (d.isOn() && !d.isEssential()) {
                 setStatus(d, DeviceStatus.OFF);
                 n++;
             }
@@ -565,7 +619,7 @@ public class TwinEngine {
             for (Room r : rooms.values()) {
                 if (!r.floor.id.equals(f.id)) continue;
                 List<Dtos.DeviceDto> dd = devicesByRoom.get(r.id).stream()
-                        .map(d -> new Dtos.DeviceDto(d.id, d.name, d.type.name(), d.type.label, d.ratedWatts, d.type.alwaysOn))
+                        .map(d -> new Dtos.DeviceDto(d.id, d.name, d.type.name(), d.type.label, d.ratedWatts, d.isEssential()))
                         .toList();
                 rs.add(new Dtos.RoomDto(r.id, r.code, r.name, r.type.name(), r.type.label, r.capacity,
                         r.posX, r.posY, r.width, r.height, dd));
@@ -681,6 +735,16 @@ public class TwinEngine {
         List<String> insights = new ArrayList<>();
         boolean server = r.type == RoomType.SERVER_ROOM;
         double warnT = server ? 26 : 29;
+        Dtos.ForecastPoint endPt = pts.get(pts.size() - 1);
+        if (t.temperature >= warnT && (t.people() > 0 || server)) {
+            insights.add(String.format("Already %.1f °C, above the %.0f °C limit. Forecast for %s is %.1f °C%s.",
+                    t.temperature, warnT, endPt.time(), endPt.temperature(),
+                    devicesByRoom.get(roomId).stream().anyMatch(d -> d.type == DeviceType.AC && d.status == DeviceStatus.FAULT)
+                            ? ". An AC is faulty, so repair it first" : ""));
+        }
+        if (t.co2 >= 1000 && t.people() > 0) {
+            insights.add(String.format("CO₂ is already %d ppm. Forecast for %s is %d ppm. Improve ventilation.", (int) t.co2, endPt.time(), endPt.co2()));
+        }
         for (Dtos.ForecastPoint p : pts) {
             if (p.temperature() >= warnT && t.temperature < warnT && (p.occupancy() > 0 || server)) {
                 insights.add(String.format("Temperature is projected to reach %.1f °C by %s. Pre-cool now or lower the setpoint.",
@@ -697,7 +761,7 @@ public class TwinEngine {
         int nowOcc = t.people();
         for (int k = 0; k < horizon; k++) {
             if (nowOcc > 0 && occ[k] == 0) {
-                long running = devicesByRoom.get(roomId).stream().filter(d -> d.isOn() && !d.type.alwaysOn).count();
+                long running = devicesByRoom.get(roomId).stream().filter(d -> d.isOn() && !d.isEssential()).count();
                 insights.add("The timetable shows the room emptying around " + pts.get(k).time()
                         + (running > 0 ? ". " + running + " device" + (running > 1 ? "s" : "") + " can then be switched off." : "."));
                 break;

@@ -78,8 +78,8 @@ public class DataSeeder implements CommandLineRunner {
     private List<Device> devicesFor(Room r) {
         List<Device> d = new ArrayList<>();
         int acCount = switch (r.type) {
-            case LECTURE_HALL, SEMINAR_HALL, LIBRARY -> 3;
-            case CLASSROOM, COMPUTER_LAB, SCIENCE_LAB, LOBBY, SERVER_ROOM -> 2;
+            case LECTURE_HALL, SEMINAR_HALL, LIBRARY, COMPUTER_LAB -> 3;
+            case CLASSROOM, SCIENCE_LAB, LOBBY, SERVER_ROOM -> 2;
             case OFFICE -> 1;
             case UTILITY -> 0;
         };
