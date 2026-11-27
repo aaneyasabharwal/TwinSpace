@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TwinSpace · Digital Twin</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232a78d6'/%3E%3Cpath d='M9 22V12l7-4 7 4v10' fill='none' stroke='white' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-AC" viewBox="0 0 24 24"><path d="M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7M9 4l3 2 3-2M9 20l3-2 3 2"/></symbol>
+    <symbol id="i-LIGHTING" viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z"/></symbol>
+    <symbol id="i-FAN" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/><path d="M12 10c0-4 1-7 4-7s2 4-2 7M14 12c4 0 7 1 7 4s-4 2-7-2M12 14c0 4-1 7-4 7s-2-4 2-7M10 12c-4 0-7-1-7-4s4-2 7 2"/></symbol>
+    <symbol id="i-PROJECTOR" viewBox="0 0 24 24"><rect x="2" y="8" width="20" height="9" rx="2"/><circle cx="16" cy="12.5" r="2.5"/><path d="M6 17v2M18 17v2"/></symbol>
+    <symbol id="i-SMART_BOARD" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/></symbol>
+    <symbol id="i-COMPUTER" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4M7 8h6"/></symbol>
+    <symbol id="i-SERVER_RACK" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="7" rx="1.5"/><rect x="4" y="14" width="16" height="7" rx="1.5"/><path d="M8 6.5h.01M8 17.5h.01M12 6.5h4M12 17.5h4"/></symbol>
+    <symbol id="i-UPS" viewBox="0 0 24 24"><rect x="2" y="7" width="17" height="10" rx="2"/><path d="M22 10v4M11.5 9l-2.5 3.5h4L10.5 16"/></symbol>
+    <symbol id="i-FUME_HOOD" viewBox="0 0 24 24"><path d="M9 3h6M10 3v6L5 19a1.5 1.5 0 0 0 1.3 2h11.4a1.5 1.5 0 0 0 1.3-2L14 9V3M7.5 15h9"/></symbol>
+    <symbol id="i-LAB_EQUIPMENT" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="12" rx="1.5"/><path d="M6 13l3-4 3 5 3-6 3 5M8 21h8"/></symbol>
+    <symbol id="i-PRINTER_3D" viewBox="0 0 24 24"><path d="M4 3h16v4H4zM6 7v14M18 7v14M4 21h16M10 7v5l2 2 2-2V7"/></symbol>
+    <symbol id="i-SENSOR" viewBox="0 0 24 24"><circle cx="12" cy="14" r="1.6"/><path d="M8.5 10.5a5 5 0 0 1 7 0M5.6 7.6a9 9 0 0 1 12.8 0"/></symbol>
+    <symbol id="i-ok" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/></symbol>
+    <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 3L2 20h20L12 3zM12 10v4.5M12 17.5h.01"/></symbol>
+    <symbol id="i-crit" viewBox="0 0 24 24"><path d="M8 2h8l6 6v8l-6 6H8l-6-6V8z"/><path d="M12 7v6M12 16.5h.01"/></symbol>
+  </defs>
+</svg>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="logo" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M8 24V12l8-5 8 5v12M12 24v-7h8v7"/></svg></div>
+    <div>
+      <div class="brand-name">TwinSpace</div>
+      <div class="brand-sub" id="buildingName">Loading digital twin…</div>
+    </div>
+  </div>
+
+  <div class="clock" title="Simulated clock">
+    <div class="clock-time" id="simTime">--:--</div>
+    <div class="clock-meta"><span id="simDate">—</span> · Outdoor <span id="outdoor">—</span></div>
+  </div>
+
+  <div class="controls">
+    <div class="ctl-group" role="group" aria-label="Simulation speed">
+      <button class="icon-btn" id="pauseBtn" title="Pause / resume simulation" aria-label="Pause simulation">
+        <svg viewBox="0 0 24 24" id="pauseIcon"><path d="M8 5v14M16 5v14"/></svg>
+      </button>
+      <div class="seg" id="speedSeg">
+        <button data-speed="1">1×</button><button data-speed="2">2×</button><button data-speed="5">5×</button><button data-speed="10">10×</button>
+      </div>
+    </div>
+    <div class="ctl-group toggles">
+      <label class="toggle" title="Automatically switch off devices in rooms empty for 15+ minutes">
+        <input type="checkbox" id="smartToggle"><span class="track"></span><span>Smart energy</span>
+      </label>
+      <label class="toggle" title="Raise outdoor temperature by 7 °C">
+        <input type="checkbox" id="heatToggle"><span class="track"></span><span>Heatwave</span>
+      </label>
+      <label class="toggle" title="Everyone leaves the building">
+        <input type="checkbox" id="evacToggle"><span class="track"></span><span>Evacuation drill</span>
+      </label>
+    </div>
+    <div class="conn" id="conn"><span class="dot"></span><span id="connText">Connecting</span></div>
+  </div>
+</header>
+
+<section class="kpis" id="kpis" aria-label="Building summary">
+  <div class="kpi"><div class="kpi-label">Power now</div><div class="kpi-value"><span id="kPower">—</span><small>kW</small></div><svg class="kpi-spark" id="kPowerSpark" preserveAspectRatio="none"></svg></div>
+  <div class="kpi"><div class="kpi-label">Energy today</div><div class="kpi-value"><span id="kEnergy">—</span><small>kWh</small></div><div class="kpi-sub" id="kCost">—</div></div>
+  <div class="kpi"><div class="kpi-label">Occupancy</div><div class="kpi-value"><span id="kOcc">—</span><small id="kCap"></small></div><div class="meter"><span id="kOccBar"></span></div></div>
+  <div class="kpi"><div class="kpi-label">Avg. indoor temp</div><div class="kpi-value"><span id="kTemp">—</span><small>°C</small></div><div class="kpi-sub" id="kTempSub">—</div></div>
+  <div class="kpi"><div class="kpi-label">Avg. CO₂</div><div class="kpi-value"><span id="kCo2">—</span><small>ppm</small></div><div class="kpi-sub" id="kCo2Sub">—</div></div>
+  <div class="kpi"><div class="kpi-label">Devices</div><div class="kpi-value"><span id="kDevOn">—</span><small id="kDevTotal"></small></div><div class="kpi-sub" id="kDevFault">—</div></div>
+  <div class="kpi kpi-alert" id="kAlertTile"><div class="kpi-label">Active alerts</div><div class="kpi-value"><span id="kAlerts">—</span></div><div class="kpi-sub" id="kAlertSub">—</div></div>
+</section>
+
+<main class="layout">
+  <aside class="panel nav">
+    <div class="panel-title">Views</div>
+    <nav id="viewNav" class="view-nav"></nav>
+
+    <div class="panel-title">Colour rooms by</div>
+    <div class="metric-list" id="metricList" role="radiogroup"></div>
+
+    <div class="legend" id="legend"></div>
+  </aside>
+
+  <section class="center">
+    <div class="panel stage-panel">
+      <div class="stage-head">
+        <div>
+          <h1 id="stageTitle">Building</h1>
+          <div class="stage-sub" id="stageSub"></div>
+        </div>
+        <div class="stage-hint" id="stageHint">Click a floor to open it · click a room to inspect</div>
+      </div>
+      <div class="stage" id="stage"></div>
+      <div class="tooltip" id="tooltip" role="tooltip"></div>
+    </div>
+
+    <div class="bottom">
+      <div class="panel">
+        <div class="panel-head">
+          <div class="panel-title">Alerts</div>
+          <div class="seg small" id="alertFilter"><button data-f="active" class="on">Active</button><button data-f="all">Recent</button></div>
+        </div>
+        <ul class="alert-list" id="alertList"></ul>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><div class="panel-title">Activity log</div></div>
+        <ul class="log-list" id="logList"></ul>
+      </div>
+    </div>
+  </section>
+
+  <aside class="panel inspector" id="inspector"></aside>
+</main>
+
+<button class="as-fab" id="asOpen" aria-label="Open Twin Assistant">
+  <svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/><path d="M8.5 10.5h.01M12 10.5h.01M15.5 10.5h.01"/></svg>
+  <span>Ask TwinSpace</span>
+</button>
+<section class="assistant" id="assistant" aria-label="Twin Assistant">
+  <div class="as-head">
+    <div><b>Twin Assistant</b><small>Rule-based · answers from live, historical &amp; forecast data</small></div>
+    <button class="close-btn" id="asClose" aria-label="Close assistant">×</button>
+  </div>
+  <div class="as-log" id="asLog" aria-live="polite"></div>
+  <form class="as-form" id="asForm">
+    <input id="asInput" autocomplete="off" placeholder="e.g. How is the Chemistry Lab?" aria-label="Ask a question">
+    <button class="btn primary" type="submit">Ask</button>
+  </form>
+</section>
+
+<div class="toast" id="toast" role="status"></div>
+<script src="js/app.js"></script>
+</body>
+</html>
