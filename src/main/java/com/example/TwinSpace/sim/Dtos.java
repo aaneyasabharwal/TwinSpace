@@ -7,15 +7,15 @@ public final class Dtos {
     private Dtos() {}
 
     // ---- Static structure of the twin (fetched once) ----
-    public record TwinModel(BuildingDto building, List<FloorDto> floors) {}
+    public record TwinModel(long version, BuildingDto building, List<FloorDto> floors) {}
     public record BuildingDto(long id, String name, String campus, String description) {}
     public record FloorDto(long id, int level, String name, List<RoomDto> rooms) {}
     public record RoomDto(long id, String code, String name, String type, String typeLabel, int capacity,
-                          double x, double y, double w, double h, List<DeviceDto> devices) {}
+                          double x, double y, double w, double h, double setpoint, List<DeviceDto> devices) {}
     public record DeviceDto(long id, String name, String type, String typeLabel, double ratedWatts, boolean alwaysOn) {}
 
     // ---- Live state (pushed every tick) ----
-    public record Snapshot(long tick, String simTime, String simDate, double outdoorTemp, Settings settings,
+    public record Snapshot(long tick, long modelVersion, String simTime, String simDate, double outdoorTemp, Settings settings,
                            Summary summary, List<RoomLive> rooms, List<DeviceLive> devices,
                            List<AlertDto> alerts, List<LogEntry> log) {}
     public record Settings(int speed, boolean paused, boolean smartMode, boolean heatwave, boolean evacuation) {}

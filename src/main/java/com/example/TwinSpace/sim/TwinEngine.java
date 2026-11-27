@@ -62,6 +62,8 @@ public class TwinEngine {
     private boolean heatwave;
     private boolean evacuation;
     private volatile boolean ready;
+    /** Bumped whenever an admin changes the building structure, so clients know to reload the model. */
+    private long modelVersion = 1;
 
     public TwinEngine(BuildingRepository buildingRepo, FloorRepository floorRepo, RoomRepository roomRepo,
                       DeviceRepository deviceRepo, StreamHub hub, SensorReadingRepository readingRepo) {
@@ -77,16 +79,7 @@ public class TwinEngine {
 
     @EventListener(ApplicationReadyEvent.class)
     public synchronized void load() {
-        building = buildingRepo.findAll().stream().findFirst().orElseThrow();
-        floors = floorRepo.findAllByOrderByLevelNoAsc();
-        for (Room r : roomRepo.findAll()) {
-            rooms.put(r.id, r);
-            devicesByRoom.put(r.id, new ArrayList<>());
-        }
-        for (Device d : deviceRepo.findAll()) {
-            devices.put(d.id, d);
-            devicesByRoom.get(d.room.id).add(d);
-        }
+        readStructure();
         // Resume the simulated clock after stored history (e.g. on PostgreSQL); otherwise backfill two days
         // of history so analytics and predictions have data to work with from the first page load.
         Optional<SensorReading> latest = readingRepo.findTopByOrderBySimTimeDesc();
@@ -118,6 +111,51 @@ public class TwinEngine {
                 + readingRepo.count() + " historical readings");
         ready = true;
         readyLatch.countDown();
+    }
+
+    /** (Re)reads the building, floors, rooms and devices from the database into the in-memory model. */
+    private void readStructure() {
+        building = buildingRepo.findAll().stream().findFirst().orElseThrow();
+        floors = floorRepo.findAllByOrderByLevelNoAsc();
+        rooms.clear();
+        devices.clear();
+        devicesByRoom.clear();
+        for (Room r : roomRepo.findAll()) {
+            rooms.put(r.id, r);
+            devicesByRoom.put(r.id, new ArrayList<>());
+        }
+        for (Device d : deviceRepo.findAll()) {
+            devices.put(d.id, d);
+            devicesByRoom.get(d.room.id).add(d);
+        }
+    }
+
+    /**
+     * Runs an admin change to the building's structure (building, floors, rooms, devices) while the simulation
+     * is held, then reloads the model: new rooms start sensing, removed ones stop and their alerts close.
+     * Holding the engine lock matters: otherwise a tick could save a stale copy of a device over the change.
+     */
+    public synchronized <T> T changeStructure(java.util.function.Supplier<T> change) {
+        T result = change.get();
+        readStructure();
+        telemetry.keySet().retainAll(rooms.keySet());
+        deviceWatts.keySet().retainAll(devices.keySet());
+        for (Room r : rooms.values()) {
+            telemetry.computeIfAbsent(r.id, id -> new RoomTelemetry(
+                    r.type == RoomType.SERVER_ROOM ? r.setpoint + 0.5 : outdoorTemp - 2));
+        }
+        for (Alert a : new ArrayList<>(activeAlerts.values())) {
+            boolean gone = (a.roomId != null && !rooms.containsKey(a.roomId))
+                    || (a.deviceId != null && !devices.containsKey(a.deviceId));
+            if (gone) resolve(a.key);
+        }
+        modelVersion++;
+        return result;
+    }
+
+    /** Records an admin action in the activity log. */
+    public synchronized void adminLog(String text) {
+        log("admin", actor() + " " + text);
     }
 
     private final java.util.concurrent.CountDownLatch readyLatch = new java.util.concurrent.CountDownLatch(1);
@@ -528,7 +566,7 @@ public class TwinEngine {
         DeviceStatus target = on ? DeviceStatus.ON : DeviceStatus.OFF;
         if (d.status != target) {
             setStatus(d, target);
-            log("action", "Operator switched " + (on ? "ON " : "OFF ") + d.name + " in " + rooms.get(d.room.id).name);
+            log("action", actor() + " switched " + (on ? "ON " : "OFF ") + d.name + " in " + rooms.get(d.room.id).name);
         }
         return d;
     }
@@ -538,7 +576,7 @@ public class TwinEngine {
         if (d.status == DeviceStatus.FAULT) {
             setStatus(d, d.isEssential() ? DeviceStatus.ON : DeviceStatus.OFF);
             resolve("F:" + d.id);
-            log("action", "Maintenance repaired " + d.name + " in " + rooms.get(d.room.id).name);
+            log("action", actor() + " had " + d.name + " in " + rooms.get(d.room.id).name + " repaired");
         }
         return d;
     }
@@ -547,7 +585,7 @@ public class TwinEngine {
         Device d = device(deviceId);
         if (d.status != DeviceStatus.FAULT) {
             setStatus(d, DeviceStatus.FAULT);
-            log("alert", "Simulated fault injected: " + d.name + " in " + rooms.get(d.room.id).name);
+            log("alert", actor() + " injected a simulated fault: " + d.name + " in " + rooms.get(d.room.id).name);
             evaluateRoomAlerts(rooms.get(d.room.id), telemetry.get(d.room.id), devicesByRoom.get(d.room.id),
                     telemetry.get(d.room.id).people() > 0);
         }
@@ -558,7 +596,7 @@ public class TwinEngine {
         Room r = room(roomId);
         r.setpoint = Math.max(16, Math.min(30, Math.round(value * 2) / 2.0));
         roomRepo.save(r);
-        log("action", String.format("AC setpoint in %s set to %.1f °C", r.name, r.setpoint));
+        log("action", String.format("%s set the AC setpoint in %s to %.1f °C", actor(), r.name, r.setpoint));
     }
 
     public synchronized void setOccupancyOverride(long roomId, Double value) {
@@ -566,10 +604,10 @@ public class TwinEngine {
         RoomTelemetry t = telemetry.get(roomId);
         if (value == null) {
             t.occupancyOverride = null;
-            log("action", "Occupancy in " + r.name + " returned to timetable");
+            log("action", actor() + " returned occupancy in " + r.name + " to the timetable");
         } else {
             t.occupancyOverride = (int) Math.max(0, Math.min(r.capacity * 1.5, Math.round(value)));
-            log("action", "Scenario: " + t.occupancyOverride + " people sent to " + r.name);
+            log("action", "Scenario by " + actor() + ": " + t.occupancyOverride + " people sent to " + r.name);
         }
     }
 
@@ -582,7 +620,7 @@ public class TwinEngine {
                 n++;
             }
         }
-        log("action", "Operator switched off " + n + " device" + (n == 1 ? "" : "s") + " in " + r.name);
+        log("action", actor() + " switched off " + n + " device" + (n == 1 ? "" : "s") + " in " + r.name);
         return n;
     }
 
@@ -597,15 +635,15 @@ public class TwinEngine {
         if (req.paused() != null) paused = req.paused();
         if (req.smartMode() != null && req.smartMode() != smartMode) {
             smartMode = req.smartMode();
-            log("action", "Smart energy mode " + (smartMode ? "enabled" : "disabled"));
+            log("action", actor() + (smartMode ? " enabled" : " disabled") + " smart energy mode");
         }
         if (req.heatwave() != null && req.heatwave() != heatwave) {
             heatwave = req.heatwave();
-            log(heatwave ? "warn" : "action", heatwave ? "Scenario: heatwave (+7 °C outdoors)" : "Heatwave scenario ended");
+            log(heatwave ? "warn" : "action", heatwave ? "Scenario by " + actor() + ": heatwave (+7 °C outdoors)" : actor() + " ended the heatwave scenario");
         }
         if (req.evacuation() != null && req.evacuation() != evacuation) {
             evacuation = req.evacuation();
-            log(evacuation ? "warn" : "action", evacuation ? "Scenario: evacuation drill — building clearing" : "Evacuation drill ended");
+            log(evacuation ? "warn" : "action", evacuation ? "Scenario by " + actor() + ": evacuation drill, building clearing" : actor() + " ended the evacuation drill");
         }
     }
 
@@ -622,11 +660,11 @@ public class TwinEngine {
                         .map(d -> new Dtos.DeviceDto(d.id, d.name, d.type.name(), d.type.label, d.ratedWatts, d.isEssential()))
                         .toList();
                 rs.add(new Dtos.RoomDto(r.id, r.code, r.name, r.type.name(), r.type.label, r.capacity,
-                        r.posX, r.posY, r.width, r.height, dd));
+                        r.posX, r.posY, r.width, r.height, r.setpoint, dd));
             }
             fs.add(new Dtos.FloorDto(f.id, f.levelNo, f.name, rs));
         }
-        return new Dtos.TwinModel(b, fs);
+        return new Dtos.TwinModel(modelVersion, b, fs);
     }
 
     public synchronized Dtos.Snapshot snapshot() {
@@ -645,7 +683,7 @@ public class TwinEngine {
             Alert a = alerts.get(i);
             if (a.active || al.size() < 25) al.add(a.toDto());
         }
-        return new Dtos.Snapshot(tick, simTime.format(HHMM), simTime.format(DATE), round1(outdoorTemp),
+        return new Dtos.Snapshot(tick, modelVersion, simTime.format(HHMM), simTime.format(DATE), round1(outdoorTemp),
                 new Dtos.Settings(speed, paused, smartMode, heatwave, evacuation), summary(), rl, dl, al,
                 new ArrayList<>(log));
     }
@@ -810,6 +848,13 @@ public class TwinEngine {
         Room r = rooms.get(id);
         if (r == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No room " + id);
         return r;
+    }
+
+    /** Who is making the current request, for the activity log. */
+    private static String actor() {
+        var a = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        return a == null || a instanceof org.springframework.security.authentication.AnonymousAuthenticationToken
+                ? "System" : a.getName();
     }
 
     private void log(String level, String text) {

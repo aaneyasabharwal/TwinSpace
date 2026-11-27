@@ -99,19 +99,36 @@
   };
 
   // ------------------------------------------------------------------ api
-  async function api(method, url, body) {
+  const csrfToken = () => (document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]*)/) || [])[1];
+
+  async function api(method, url, body, { raw = false } = {}) {
+    const headers = {};
+    if (body !== undefined && !raw) headers['Content-Type'] = 'application/json';
+    if (method !== 'GET' && csrfToken()) headers['X-XSRF-TOKEN'] = decodeURIComponent(csrfToken());
     const res = await fetch(url, {
       method,
-      headers: body !== undefined ? { 'Content-Type': 'application/json' } : {},
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      headers,
+      body: body === undefined ? undefined : raw ? body : JSON.stringify(body),
     });
     if (!res.ok) {
       let msg = res.statusText;
       try { const j = await res.json(); msg = j.message || j.detail || j.error || msg; } catch (_) { /* ignore */ }
-      throw new Error(msg);
+      // Signed out elsewhere (or an admin changed this account): start again at the sign-in screen.
+      if (res.status === 401 && S.me && !url.startsWith('/api/auth/')) { location.reload(); }
+      if (res.status === 403 && (!msg || msg === 'Forbidden')) msg = `Your role (${S.me ? S.me.roleLabel : 'guest'}) can't do that`;
+      const err = new Error(msg);
+      err.status = res.status;
+      throw err;
     }
     return res.status === 204 ? null : res.json();
   }
+
+  // ------------------------------------------------------------------ roles
+  /** What the signed-in user may do. The server enforces the same rules; this only shapes the UI. */
+  const can = {
+    get operate() { return S.me && (S.me.role === 'OPERATOR' || S.me.role === 'ADMIN'); },
+    get admin() { return S.me && S.me.role === 'ADMIN'; },
+  };
   const act = (p) => p.catch(e => toast(e.message, true));
 
   let toastTimer;
@@ -123,22 +140,86 @@
     toastTimer = setTimeout(() => t.className = 'toast', 3200);
   }
 
-  // ------------------------------------------------------------------ boot
-  async function boot() {
+  // ------------------------------------------------------------------ sign-in
+  async function start() {
     try {
-      S.model = await api('GET', '/api/twin');
+      S.me = await api('GET', '/api/auth/me');
     } catch (e) {
+      if (e.status === 401) { showLogin(); return; }
       $('#stage').innerHTML = `<div class="offline-banner"><div><b>Can't reach the TwinSpace server.</b><br>Start it with <code>mvnw spring-boot:run</code> and reload.</div></div>`;
       setConn('down', 'Offline');
       return;
     }
-    for (const f of S.model.floors) {
+    showUser();
+    boot();
+  }
+
+  function showLogin() {
+    document.body.classList.add('signed-out');
+    $('#login').hidden = false;
+    const form = $('#loginForm'), err = $('#loginError'), btn = $('#loginBtn');
+    api('GET', '/api/auth/demo').then(d => { $('#demoAccounts').hidden = !d.demoAccounts; }).catch(() => {});
+    $('#demoAccounts').addEventListener('click', e => {
+      const b = e.target.closest('button[data-user]');
+      if (!b) return;
+      $('#loginUser').value = b.dataset.user;
+      $('#loginPass').value = b.dataset.pass;
+      $('#loginPass').focus();
+    });
+    form.onsubmit = async e => {
+      e.preventDefault();
+      err.textContent = '';
+      btn.disabled = true;
+      try {
+        await api('POST', '/api/auth/login', new URLSearchParams(new FormData(form)), { raw: true });
+        location.reload();
+      } catch (ex) {
+        err.textContent = ex.status === 401 ? ex.message : `Couldn't sign in: ${ex.message}`;
+        btn.disabled = false;
+        $('#loginPass').select();
+      }
+    };
+    $('#loginUser').focus();
+  }
+
+  function showUser() {
+    const me = S.me;
+    document.body.classList.add('role-' + me.role.toLowerCase());
+    $('#userChip').hidden = false;
+    $('#userName').textContent = me.displayName || me.username;
+    $('#userRole').textContent = me.roleLabel;
+    $('#userRole').className = 'role-badge ' + me.role;
+    $('#userAvatar').textContent = (me.displayName || me.username).split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();
+    $('#userChip').title = `Signed in as ${me.username} · ${me.roleDescription}`;
+    $('#logoutBtn').onclick = () => api('POST', '/api/auth/logout').catch(() => {}).then(() => location.reload());
+    if (!can.operate) {
+      for (const el of $$('#speedSeg button, #pauseBtn, .toggles input')) el.disabled = true;
+      $('.controls').title = 'Viewers can watch the simulation; operators and admins control it';
+    }
+  }
+
+  // ------------------------------------------------------------------ boot
+  function indexModel(model) {
+    S.model = model;
+    S.rooms = {};
+    S.devices = {};
+    for (const f of model.floors) {
       for (const r of f.rooms) {
         S.rooms[r.id] = { ...r, floorId: f.id, floorName: f.name };
         for (const d of r.devices) S.devices[d.id] = { ...d, roomId: r.id };
       }
     }
-    $('#buildingName').textContent = `${S.model.building.name} · ${S.model.building.campus}`;
+    $('#buildingName').textContent = [model.building.name, model.building.campus].filter(Boolean).join(' · ');
+  }
+
+  async function boot() {
+    try {
+      indexModel(await api('GET', '/api/twin'));
+    } catch (e) {
+      $('#stage').innerHTML = `<div class="offline-banner"><div><b>Can't load the digital twin.</b><br>${esc(e.message)}</div></div>`;
+      setConn('down', 'Offline');
+      return;
+    }
 
     const [snap, hist] = await Promise.all([api('GET', '/api/snapshot'), api('GET', '/api/history')]);
     S.bHist = hist;
@@ -150,6 +231,27 @@
     setView('building');
     renderInspector();
     connect();
+  }
+
+  /**
+   * An admin changed the building's structure (rooms, devices, floors): fetch the new model and rebuild the
+   * views, keeping the current view and selection where they still exist.
+   */
+  function reloadModel() {
+    if (S.reloading) return S.reloading;
+    S.reloading = (async () => {
+      const [model, snap] = await Promise.all([api('GET', '/api/twin'), api('GET', '/api/snapshot')]);
+      indexModel(model);
+      if (S.selected && !S.rooms[S.selected]) { S.selected = null; S.insp = null; }
+      if (typeof S.view === 'number' && !model.floors.some(f => f.id === S.view)) S.view = 'building';
+      snap.tick = S.lastTick;
+      applySnapshot(snap, true);
+      buildNavButtons();
+      if (S.view === 'manage') window.TwinAdmin?.refresh(); else setView(S.view);
+      renderInspector();
+      applySnapshot(snap);
+    })().catch(e => toast(e.message, true)).finally(() => { S.reloading = null; });
+    return S.reloading;
   }
 
   function connect() {
@@ -168,6 +270,7 @@
 
   // ------------------------------------------------------------------ snapshot
   function applySnapshot(snap, initial = false) {
+    if (!initial && snap.modelVersion !== S.model.version) { reloadModel(); return; }
     const newTick = snap.tick !== S.lastTick;
     S.snap = snap;
     S.live.rooms = Object.fromEntries(snap.rooms.map(r => [r.id, r]));
@@ -252,16 +355,22 @@
   }
 
   // ------------------------------------------------------------------ nav
+  const NAMED_VIEWS = ['building', 'analytics', 'manage'];
+
   function buildNav() {
-    const nav = $('#viewNav');
-    const floors = [...S.model.floors].sort((a, b) => b.level - a.level);
-    nav.innerHTML = `<button class="view-btn" data-view="building"><span class="vb-name">Whole building <span class="badge">3D</span></span><span class="vb-meta" data-meta="building"></span></button>` +
-      `<button class="view-btn" data-view="analytics"><span class="vb-name">Analytics</span><span class="vb-meta">Patterns, history &amp; rankings</span></button>` +
-      floors.map(f => `<button class="view-btn" data-view="${f.id}"><span class="vb-name">${esc(f.name)}<span data-badge="${f.id}"></span></span><span class="vb-meta" data-meta="${f.id}"></span></button>`).join('');
-    nav.addEventListener('click', e => {
+    $('#viewNav').addEventListener('click', e => {
       const b = e.target.closest('.view-btn');
-      if (b) setView(['building', 'analytics'].includes(b.dataset.view) ? b.dataset.view : +b.dataset.view);
+      if (b) setView(NAMED_VIEWS.includes(b.dataset.view) ? b.dataset.view : +b.dataset.view);
     });
+    buildNavButtons();
+  }
+
+  function buildNavButtons() {
+    const floors = [...S.model.floors].sort((a, b) => b.level - a.level);
+    $('#viewNav').innerHTML = `<button class="view-btn" data-view="building"><span class="vb-name">Whole building <span class="badge">3D</span></span><span class="vb-meta" data-meta="building"></span></button>` +
+      `<button class="view-btn" data-view="analytics"><span class="vb-name">Analytics</span><span class="vb-meta">Patterns, history &amp; rankings</span></button>` +
+      floors.map(f => `<button class="view-btn" data-view="${f.id}"><span class="vb-name">${esc(f.name)}<span data-badge="${f.id}"></span></span><span class="vb-meta" data-meta="${f.id}"></span></button>`).join('') +
+      (can.admin ? `<button class="view-btn manage-btn" data-view="manage"><span class="vb-name">Manage <span class="badge">Admin</span></span><span class="vb-meta">Building, rooms, devices &amp; users</span></button>` : '');
     updateNav();
   }
 
@@ -321,6 +430,15 @@
     S.planRefs = [];
     hideTip();
     document.body.classList.toggle('analytics-mode', v === 'analytics');
+    document.body.classList.toggle('manage-mode', v === 'manage');
+    if (v === 'manage') {
+      $('#stageTitle').textContent = 'Manage TwinSpace';
+      $('#stageSub').textContent = 'Changes apply to the live twin straight away';
+      $('#stageHint').textContent = 'Admin only';
+      window.TwinAdmin.render(stage);
+      updateNav();
+      return;
+    }
     if (v === 'analytics') {
       $('#stageTitle').textContent = 'Historical analytics';
       $('#stageSub').textContent = 'From stored sensor readings, sampled every 15 simulated minutes';
@@ -338,10 +456,13 @@
       wrap.className = 'stack-wrap';
       const stack = document.createElement('div');
       stack.className = 'stack';
-      for (const f of [...S.model.floors].sort((a, b) => a.level - b.level)) {
+      // Keep the stack the same height however many floors an admin adds.
+      const sorted = [...S.model.floors].sort((a, b) => a.level - b.level);
+      const gap = sorted.length > 3 ? 250 / (sorted.length - 1) : 125;
+      for (const [i, f] of sorted.entries()) {
         const slab = document.createElement('div');
         slab.className = 'slab';
-        const z = f.level * 125;
+        const z = i * gap;
         slab.style.setProperty('--z', z + 'px');
         slab.style.transform = `translateZ(${z}px)`;
         const plan = buildPlan(f, { mini: true });
@@ -533,7 +654,7 @@
       </div>
       <div class="room-alerts" data-i="alerts"></div>
 
-      <div class="section">
+      ${can.operate ? `<div class="section">
         <div class="panel-title">Controls &amp; scenarios</div>
         <div class="control-row"><div class="cr-label">AC setpoint<small>Target temperature for running ACs</small></div>
           <div class="stepper"><button data-i="spDown" aria-label="Lower setpoint">−</button><span data-i="sp"></span><button data-i="spUp" aria-label="Raise setpoint">+</button></div></div>
@@ -541,7 +662,7 @@
           <div class="range-wrap"><input type="range" min="0" max="${Math.round(r.capacity * 1.3)}" data-i="ov" aria-label="Simulated occupancy"><output data-i="ovOut"></output></div></div>
         <div class="control-row"><div class="cr-label">Room power<small>Switch off everything non-essential</small></div>
           <div style="display:flex;gap:6px"><button class="btn" data-i="follow">Follow timetable</button><button class="btn danger" data-i="allOff">All off</button></div></div>
-      </div>
+      </div>` : `<div class="readonly-note">${sevIcon('INFO')}<span>You're signed in as a viewer, so this room is read-only. Operators and admins can switch devices and run scenarios.</span></div>`}
 
       <div class="section">
         <div class="panel-title"><span>Devices</span><span data-i="devCount" style="text-transform:none;letter-spacing:0"></span></div>
@@ -566,14 +687,7 @@
     const q = k => el.querySelector(`[data-i="${k}"]`);
     S.insp = { el, q, charts: {} };
     q('close').onclick = clearSelection;
-    const sp = d => act(api('PUT', `/api/rooms/${r.id}/setpoint`, { value: S.live.rooms[r.id].setpoint + d }).then(refresh));
-    q('spDown').onclick = () => sp(-0.5);
-    q('spUp').onclick = () => sp(0.5);
-    const ov = q('ov');
-    ov.oninput = () => { q('ovOut').textContent = ov.value; ov.dataset.dragging = '1'; };
-    ov.onchange = () => { delete ov.dataset.dragging; act(api('PUT', `/api/rooms/${r.id}/occupancy`, { value: +ov.value }).then(refresh)); };
-    q('follow').onclick = () => act(api('PUT', `/api/rooms/${r.id}/occupancy`, { value: null }).then(refresh));
-    q('allOff').onclick = () => act(api('POST', `/api/rooms/${r.id}/all-off`).then(res => { toast(`Switched off ${res.switchedOff} device(s)`); refresh(); }));
+    if (can.operate) bindRoomControls(r, q);
     el.querySelector('.dev-list').addEventListener('click', e => {
       const b = e.target.closest('button[data-act]');
       if (!b) return;
@@ -591,6 +705,17 @@
     S.insp.charts.occ = makeChart(charts, 'Occupancy', 'people', [{ key: 'occupancy', color: LINE.occ, name: 'People' }], { ref: () => r.capacity, refLabel: 'capacity', min: 0, digits: 0 });
     S.insp.charts.power = makeChart(charts, 'Power', 'kW', [{ key: 'power', color: LINE.power, name: 'Power', scale: 0.001 }], { min: 0, digits: 2 });
     updateInspector();
+  }
+
+  function bindRoomControls(r, q) {
+    const sp = d => act(api('PUT', `/api/rooms/${r.id}/setpoint`, { value: S.live.rooms[r.id].setpoint + d }).then(refresh));
+    q('spDown').onclick = () => sp(-0.5);
+    q('spUp').onclick = () => sp(0.5);
+    const ov = q('ov');
+    ov.oninput = () => { q('ovOut').textContent = ov.value; ov.dataset.dragging = '1'; };
+    ov.onchange = () => { delete ov.dataset.dragging; act(api('PUT', `/api/rooms/${r.id}/occupancy`, { value: +ov.value }).then(refresh)); };
+    q('follow').onclick = () => act(api('PUT', `/api/rooms/${r.id}/occupancy`, { value: null }).then(refresh));
+    q('allOff').onclick = () => act(api('POST', `/api/rooms/${r.id}/all-off`).then(res => { toast(`Switched off ${res.switchedOff} device(s)`); refresh(); }));
   }
 
   function refresh() {
@@ -613,11 +738,13 @@
     q('energy').textContent = `${l.energyKwh.toFixed(1)} kWh today`;
     q('lux').innerHTML = `${l.lux}<small>lux</small>`;
     q('luxNote').textContent = l.lux >= 300 ? 'well lit' : l.lux >= 100 ? 'dim' : 'dark';
-    q('sp').textContent = `${l.setpoint.toFixed(1)} °C`;
-    const ov = q('ov');
-    if (!ov.dataset.dragging) { ov.value = l.occupancyOverride ?? l.occupancy; q('ovOut').textContent = ov.value; }
-    q('ovNote').textContent = l.occupancyOverride != null ? `Override active: ${l.occupancyOverride} people` : 'Drag to send people into the room';
-    q('follow').disabled = l.occupancyOverride == null;
+    if (can.operate) {
+      q('sp').textContent = `${l.setpoint.toFixed(1)} °C`;
+      const ov = q('ov');
+      if (!ov.dataset.dragging) { ov.value = l.occupancyOverride ?? l.occupancy; q('ovOut').textContent = ov.value; }
+      q('ovNote').textContent = l.occupancyOverride != null ? `Override active: ${l.occupancyOverride} people` : 'Drag to send people into the room';
+      q('follow').disabled = l.occupancyOverride == null;
+    }
 
     const ra = S.snap.alerts.filter(a => a.active && a.roomId === r.id);
     q('alerts').innerHTML = ra.map(a => `<div class="room-alert">${sevIcon(a.severity)}<div><b>${esc(a.title)}</b><span>${esc(a.message)}</span></div></div>`).join('');
@@ -631,7 +758,7 @@
         row.dataset.status = ld.status;
         row.className = 'dev-row ' + ld.status;
         row.querySelector('.dev-state').textContent = ld.status === 'FAULT' ? 'Fault' : ld.status === 'ON' ? 'On' : 'Off';
-        row.querySelector('.dev-ctl').innerHTML = ld.status === 'FAULT'
+        row.querySelector('.dev-ctl').innerHTML = !can.operate ? (d.alwaysOn ? '<span class="dev-meta">24×7</span>' : '') : ld.status === 'FAULT'
           ? `<button class="btn primary" data-act="repair">Repair</button>`
           : `<button class="link-btn" data-act="fault" title="Inject a simulated fault">fault</button>${d.alwaysOn ? '<span class="dev-meta">24×7</span>' : `<button class="switch" role="switch" aria-checked="${ld.status === 'ON'}" data-act="toggle" aria-label="Power ${esc(d.name)}"></button>`}`;
       }
@@ -695,8 +822,8 @@
     setHtml(tb, [...S.model.floors].sort((a, b) => b.level - a.level).map(f => {
       const st = floorStats(f);
       const temps = f.rooms.map(r => S.live.rooms[r.id].temperature);
-      const avg = temps.reduce((a, b) => a + b, 0) / temps.length;
-      return `<tr class="clickable" data-floor="${f.id}"><td>${esc(f.name)}</td><td>${st.occ}</td><td>${fmtKw(st.w)} kW</td><td>${avg.toFixed(1)} °C</td><td>${st.alerts ? `<span class="badge">${sevIcon(st.worst)}${st.alerts}</span>` : '—'}</td></tr>`;
+      const avg = temps.length ? (temps.reduce((a, b) => a + b, 0) / temps.length).toFixed(1) + ' °C' : '—';
+      return `<tr class="clickable" data-floor="${f.id}"><td>${esc(f.name)}</td><td>${st.occ}</td><td>${fmtKw(st.w)} kW</td><td>${avg}</td><td>${st.alerts ? `<span class="badge">${sevIcon(st.worst)}${st.alerts}</span>` : '—'}</td></tr>`;
     }).join(''));
     const hot = Object.values(S.live.rooms).sort((a, b) => b.temperature - a.temperature).slice(0, 3);
     setHtml(S.ov.el.querySelector('[data-i="hot"]'), hot.map(l => {
@@ -921,7 +1048,7 @@
         ${sevIcon(a.severity)}
         <div><div class="a-title">${esc(a.title)}</div><div class="a-msg">${esc(a.message)}</div>
         <div class="a-meta">${sevName(a.severity)} · ${r ? esc(r.floorName) + ' · ' : ''}raised ${a.raisedAt}${a.resolvedAt ? ' · resolved ' + a.resolvedAt : ''}</div></div>
-        <div class="alert-actions">${a.active && !a.acknowledged ? `<button class="btn" data-ack="${a.id}">Acknowledge</button>` : ''}${a.deviceId && a.active ? `<button class="btn primary" data-repair="${a.deviceId}">Repair</button>` : ''}</div>
+        <div class="alert-actions">${!can.operate ? '' : a.active && !a.acknowledged ? `<button class="btn" data-ack="${a.id}">Acknowledge</button>` : ''}${can.operate && a.deviceId && a.active ? `<button class="btn primary" data-repair="${a.deviceId}">Repair</button>` : ''}</div>
       </li>`;
     }).join(''));
   }
@@ -957,7 +1084,7 @@
       if (ack) { act(api('POST', `/api/alerts/${ack.dataset.ack}/ack`).then(refresh)); return; }
       if (rep) { act(api('POST', `/api/devices/${rep.dataset.repair}/repair`).then(() => { toast('Device repaired'); return refresh(); })); return; }
       const li = e.target.closest('.alert-item');
-      if (li && li.dataset.room) selectRoom(+li.dataset.room);
+      if (li && li.dataset.room && S.rooms[li.dataset.room]) selectRoom(+li.dataset.room);
     });
     document.addEventListener('keydown', e => {
       if (e.key === 'Escape' && S.selected) clearSelection();
@@ -967,5 +1094,8 @@
     renderHeader(); renderKpis(); renderAlerts(); renderLog();
   }
 
-  boot();
+  // Hooks for the admin pages (admin.js).
+  window.TwinSpace = { api, act, esc, toast, sevIcon, state: S, reloadModel, selectRoom, setView, can };
+
+  start();
 })();

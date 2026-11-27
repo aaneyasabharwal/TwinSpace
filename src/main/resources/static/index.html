@@ -64,8 +64,36 @@
       </label>
     </div>
     <div class="conn" id="conn"><span class="dot"></span><span id="connText">Connecting</span></div>
+    <div class="user-chip" id="userChip" hidden>
+      <div class="avatar" id="userAvatar" aria-hidden="true"></div>
+      <div class="user-text"><b id="userName"></b><span class="role-badge" id="userRole"></span></div>
+      <button class="btn" id="logoutBtn">Sign out</button>
+    </div>
   </div>
 </header>
+
+<div class="login" id="login" hidden>
+  <div class="login-card">
+    <div class="brand">
+      <div class="logo" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M8 24V12l8-5 8 5v12M12 24v-7h8v7"/></svg></div>
+      <div><div class="brand-name">TwinSpace</div><div class="brand-sub">Interactive digital twin for smart building monitoring</div></div>
+    </div>
+    <form id="loginForm" class="login-form">
+      <label>Username<input id="loginUser" name="username" autocomplete="username" required></label>
+      <label>Password<input id="loginPass" name="password" type="password" autocomplete="current-password" required></label>
+      <div class="login-error" id="loginError" role="alert"></div>
+      <button class="btn primary big" type="submit" id="loginBtn">Sign in</button>
+    </form>
+    <div class="demo" id="demoAccounts" hidden>
+      <div class="panel-title">Demo accounts · click to fill in</div>
+      <div class="demo-list">
+        <button type="button" data-user="admin" data-pass="admin123"><b>Admin</b><span>Manage the building, rooms, devices and users</span><code>admin / admin123</code></button>
+        <button type="button" data-user="operator" data-pass="operator123"><b>Operator</b><span>Monitor conditions and respond to alerts</span><code>operator / operator123</code></button>
+        <button type="button" data-user="viewer" data-pass="viewer123"><b>Viewer</b><span>View the dashboard and analytics</span><code>viewer / viewer123</code></button>
+      </div>
+    </div>
+  </div>
+</div>
 
 <section class="kpis" id="kpis" aria-label="Building summary">
   <div class="kpi"><div class="kpi-label">Power now</div><div class="kpi-value"><span id="kPower">—</span><small>kW</small></div><svg class="kpi-spark" id="kPowerSpark" preserveAspectRatio="none"></svg></div>
@@ -136,6 +164,7 @@
 </section>
 
 <div class="toast" id="toast" role="status"></div>
+<script src="js/admin.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

@@ -5,12 +5,15 @@ import static com.example.TwinSpace.domain.DeviceStatus.ON;
 
 import java.util.ArrayList;
 import java.util.List;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Seeds the database with a sample academic block: three floors, 23 rooms and their devices.
+ * Seeds the database with a sample academic block (three floors, 23 rooms and their devices) and, when the
+ * database has no users yet, one demo account for each role.
  * Room geometry is in a 1000 x 600 floor-plan grid; the corridor runs through y = 270..330.
  */
 @Component
@@ -20,9 +23,16 @@ public class DataSeeder implements CommandLineRunner {
     private final FloorRepository floors;
     private final RoomRepository rooms;
     private final DeviceRepository devices;
+    private final AppUserRepository users;
+    private final PasswordEncoder encoder;
+    private final boolean demoUsers;
 
-    public DataSeeder(BuildingRepository buildings, FloorRepository floors,
-                      RoomRepository rooms, DeviceRepository devices) {
+    public DataSeeder(BuildingRepository buildings, FloorRepository floors, RoomRepository rooms,
+                      DeviceRepository devices, AppUserRepository users, PasswordEncoder encoder,
+                      @Value("${twinspace.demo-users:true}") boolean demoUsers) {
+        this.users = users;
+        this.encoder = encoder;
+        this.demoUsers = demoUsers;
         this.buildings = buildings;
         this.floors = floors;
         this.rooms = rooms;
@@ -32,6 +42,11 @@ public class DataSeeder implements CommandLineRunner {
     @Override
     @Transactional
     public void run(String... args) {
+        if (users.count() == 0 && demoUsers) {
+            users.save(new AppUser("admin", "Campus Admin", encoder.encode("admin123"), Role.ADMIN));
+            users.save(new AppUser("operator", "Facilities Operator", encoder.encode("operator123"), Role.OPERATOR));
+            users.save(new AppUser("viewer", "Guest Viewer", encoder.encode("viewer123"), Role.VIEWER));
+        }
         if (buildings.count() > 0) return;
 
         Building b = buildings.save(new Building("Academic Block A", "Main Campus",
@@ -72,10 +87,11 @@ public class DataSeeder implements CommandLineRunner {
         Room r = new Room(floor, code, name, type, capacity, x, y, w, h);
         if (type == RoomType.SERVER_ROOM) r.setpoint = 21;
         r = rooms.save(r);
-        devices.saveAll(devicesFor(r));
+        devices.saveAll(standardDevices(r));
     }
 
-    private List<Device> devicesFor(Room r) {
+    /** The usual equipment for a room of this type (used for the seed data and for rooms an admin adds). */
+    public static List<Device> standardDevices(Room r) {
         List<Device> d = new ArrayList<>();
         int acCount = switch (r.type) {
             case LECTURE_HALL, SEMINAR_HALL, LIBRARY, COMPUTER_LAB -> 3;
