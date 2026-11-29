@@ -1,0 +1,88 @@
+{
+  "building": {
+    "name": "Academic Block C",
+    "campus": "Fictional demo campus (Thapar-inspired)",
+    "description": "A fictional three-storey academic block inspired by a typical Indian engineering campus. Its layout, capacities, equipment and timetable are illustrative demo values, not real TIET infrastructure. Every reading in TwinSpace is SIMULATED."
+  },
+  "metresPerUnit": 0.04,
+  "ceilingHeightM": 3.2,
+  "timetable": {
+    "teachingPeriods": ["09:00-13:00", "14:00-17:00"],
+    "labPeriods": ["10:00-13:00", "14:00-17:30"],
+    "classroomBookingRate": 0.72,
+    "seminarBookingRate": 0.3,
+    "labBookingRate": 0.65,
+    "meetingBookingRate": 0.4,
+    "officeHours": "09:00-18:00",
+    "weekendFactor": 0.4
+  },
+  "floors": [
+    {
+      "level": 0,
+      "name": "Ground Floor",
+      "rooms": [
+        { "code": "G01", "name": "Main Lobby", "type": "LOBBY", "capacity": 80, "x": 20, "y": 20, "w": 240, "h": 240 },
+        { "code": "G02", "name": "Lecture Theatre LT-1", "type": "LECTURE_HALL", "capacity": 120, "x": 270, "y": 20, "w": 260, "h": 240 },
+        { "code": "G03", "name": "Lecture Theatre LT-2", "type": "LECTURE_HALL", "capacity": 120, "x": 540, "y": 20, "w": 260, "h": 240 },
+        { "code": "G04", "name": "Department Office", "type": "OFFICE", "capacity": 15, "x": 810, "y": 20, "w": 170, "h": 240 },
+        { "code": "G05", "name": "Server Room", "type": "SERVER_ROOM", "capacity": 2, "x": 20, "y": 340, "w": 180, "h": 240, "setpoint": 21 },
+        { "code": "G06", "name": "Classroom G-06", "type": "CLASSROOM", "capacity": 60, "x": 210, "y": 340, "w": 220, "h": 240 },
+        { "code": "G07", "name": "Classroom G-07", "type": "CLASSROOM", "capacity": 60, "x": 440, "y": 340, "w": 220, "h": 240 },
+        { "code": "G08", "name": "Restrooms", "type": "UTILITY", "capacity": 10, "x": 670, "y": 340, "w": 120, "h": 240 },
+        { "code": "G09", "name": "Student Commons", "type": "LOBBY", "capacity": 60, "x": 800, "y": 340, "w": 180, "h": 240 }
+      ]
+    },
+    {
+      "level": 1,
+      "name": "First Floor",
+      "rooms": [
+        { "code": "101", "name": "Computer Lab A", "type": "COMPUTER_LAB", "capacity": 60, "x": 20, "y": 20, "w": 300, "h": 240 },
+        { "code": "102", "name": "Computer Lab B", "type": "COMPUTER_LAB", "capacity": 60, "x": 330, "y": 20, "w": 300, "h": 240 },
+        { "code": "103", "name": "Electronics Lab", "type": "SCIENCE_LAB", "capacity": 40, "x": 640, "y": 20, "w": 340, "h": 240,
+          "devices": [
+            { "name": "Oscilloscope benches", "type": "LAB_EQUIPMENT", "watts": 900 },
+            { "name": "Soldering stations", "type": "LAB_EQUIPMENT", "watts": 700 }
+          ] },
+        { "code": "104", "name": "Classroom 104", "type": "CLASSROOM", "capacity": 60, "x": 20, "y": 340, "w": 220, "h": 240 },
+        { "code": "105", "name": "Classroom 105", "type": "CLASSROOM", "capacity": 60, "x": 250, "y": 340, "w": 220, "h": 240 },
+        { "code": "106", "name": "Faculty Room", "type": "OFFICE", "capacity": 20, "x": 480, "y": 340, "w": 200, "h": 240 },
+        { "code": "107", "name": "Meeting Room", "type": "MEETING_ROOM", "capacity": 12, "x": 690, "y": 340, "w": 120, "h": 240 },
+        { "code": "108", "name": "Restrooms", "type": "UTILITY", "capacity": 10, "x": 820, "y": 340, "w": 160, "h": 240 }
+      ]
+    },
+    {
+      "level": 2,
+      "name": "Second Floor",
+      "rooms": [
+        { "code": "201", "name": "Chemistry Lab", "type": "SCIENCE_LAB", "capacity": 40, "x": 20, "y": 20, "w": 320, "h": 240,
+          "devices": [
+            { "name": "Fume hood 1", "type": "FUME_HOOD" },
+            { "name": "Fume hood 2", "type": "FUME_HOOD" },
+            { "name": "Hot plates and stirrers", "type": "LAB_EQUIPMENT", "watts": 1500 }
+          ] },
+        { "code": "202", "name": "Physics Lab", "type": "SCIENCE_LAB", "capacity": 40, "x": 350, "y": 20, "w": 300, "h": 240,
+          "devices": [
+            { "name": "Optics bench", "type": "LAB_EQUIPMENT", "watts": 600 },
+            { "name": "Power supplies", "type": "LAB_EQUIPMENT", "watts": 800 }
+          ] },
+        { "code": "203", "name": "Seminar Hall", "type": "SEMINAR_HALL", "capacity": 150, "x": 660, "y": 20, "w": 320, "h": 240 },
+        { "code": "204", "name": "Central Library", "type": "LIBRARY", "capacity": 100, "x": 20, "y": 340, "w": 460, "h": 240 },
+        { "code": "205", "name": "Robotics and Maker Lab", "type": "SCIENCE_LAB", "capacity": 30, "x": 490, "y": 340, "w": 260, "h": 240,
+          "devices": [
+            { "name": "3D printer A", "type": "PRINTER_3D" },
+            { "name": "3D printer B", "type": "PRINTER_3D" },
+            { "name": "Laser cutter", "type": "LAB_EQUIPMENT", "watts": 1800 }
+          ] },
+        { "code": "206", "name": "Faculty Cabins", "type": "OFFICE", "capacity": 12, "x": 760, "y": 340, "w": 220, "h": 240 }
+      ]
+    }
+  ],
+  "historyIncidents": [
+    { "daysAgo": 26, "at": "10:00", "scenario": "equipment-fault", "minutes": 300 },
+    { "daysAgo": 19, "at": "09:00", "scenario": "ventilation-failure", "minutes": 420 },
+    { "daysAgo": 15, "at": "22:00", "scenario": "empty-room-waste", "minutes": 600 },
+    { "daysAgo": 9, "at": "00:00", "scenario": "heatwave", "minutes": 1440 },
+    { "daysAgo": 6, "at": "10:30", "scenario": "high-occupancy", "minutes": 150 },
+    { "daysAgo": 3, "at": "11:00", "scenario": "emergency-drill", "minutes": 30 }
+  ]
+}

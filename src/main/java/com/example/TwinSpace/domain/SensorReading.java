@@ -3,7 +3,10 @@ package com.example.TwinSpace.domain;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
 
-/** A historical sensor sample for one room, stored every 15 simulated minutes. */
+/**
+ * A SIMULATED historical sensor sample for one room, stored every 15 simulated minutes. Written in bulk by
+ * {@link com.example.TwinSpace.sim.HistoryWriter}; read by analytics through aggregate queries.
+ */
 @Entity
 @Table(name = "sensor_readings", indexes = {
         @Index(name = "idx_reading_room_time", columnList = "roomId,simTime"),
@@ -19,6 +22,13 @@ public class SensorReading {
     public int co2;
     public int occupancy;
     public double powerW;
+    /** Light level in lux (nullable so older databases can be upgraded in place). */
+    public Integer lux;
+    /** Devices switched on in the room at the time of the sample. */
+    public Integer devicesOn;
+    /** Id of the scenario running when the sample was taken, or null in normal operation. */
+    @Column(length = 40)
+    public String scenario;
 
     protected SensorReading() {}
 
@@ -31,5 +41,12 @@ public class SensorReading {
         this.co2 = co2;
         this.occupancy = occupancy;
         this.powerW = powerW;
+    }
+
+    public SensorReading withExtras(int lux, int devicesOn, String scenario) {
+        this.lux = lux;
+        this.devicesOn = devicesOn;
+        this.scenario = scenario;
+        return this;
     }
 }

@@ -3,7 +3,7 @@ package com.example.TwinSpace.sim;
 import java.util.ArrayDeque;
 import java.util.Deque;
 
-/** Simulated sensor readings for one room. Only touched while holding the engine lock. */
+/** Simulated sensor readings and short-term memory for one room. Only touched while holding the engine lock. */
 final class RoomTelemetry {
     double temperature;
     double humidity = 55;
@@ -14,9 +14,10 @@ final class RoomTelemetry {
     double energyKwh;
     /** Simulated minutes the room has been empty. */
     double emptyMinutes;
-    /** Simulated minutes the room has been empty while comfort devices were left running. */
-    double wasteMinutes;
+    /** Scenario head-count; null = follow the timetable. */
     Integer occupancyOverride;
+    /** Fresh-air factor: 1 normal, lower when a scenario breaks the ventilation. */
+    double ventilation = 1;
     /** Simulated minutes since the anomaly detector last fired for this room. */
     double anomalyQuietMinutes = 999;
     String anomalyText;
