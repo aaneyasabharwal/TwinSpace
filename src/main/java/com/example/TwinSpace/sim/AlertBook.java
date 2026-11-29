@@ -40,10 +40,11 @@ final class AlertBook {
             return;
         }
         if (sev.ordinal() > a.severity.ordinal()) {
-            a.severity = sev;
             a.acknowledged = false;
             log.accept("alert", "Escalated: " + title);
         }
+        // Severity always reflects the current reading: an alert can also step back down (critical → warning).
+        a.severity = sev;
         a.title = title;
         a.message = message;
     }
