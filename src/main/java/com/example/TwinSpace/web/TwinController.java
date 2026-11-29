@@ -129,6 +129,12 @@ public class TwinController {
         return engine.snapshot().settings();
     }
 
+    /** Fast-forwards the simulated clock (1..240 minutes) so scenario effects can be shown quickly in a demo. */
+    @PostMapping("/sim/advance")
+    public Dtos.Snapshot advance(@RequestParam(defaultValue = "30") int minutes) {
+        return engine.advance(minutes);
+    }
+
     private static Map<String, Object> deviceResult(Device d) {
         return Map.of("id", d.id, "status", d.status.name());
     }

@@ -39,18 +39,20 @@
     const i = Math.min(Math.floor(t), stops.length - 2);
     return mix(stops[i], stops[i + 1], t - i);
   }
-  const SEQ = ['#262a30', '#184f95', '#2a78d6', '#6da7ec', '#b7d3f6'];         // sequential blue, dark mode
-  const DIV_COLD = ['#3a3a37', '#256abf', '#3987e5'];                           // neutral -> blue
-  const DIV_HOT = ['#3a3a37', '#a8433f', '#e34948'];                            // neutral -> red
-  const STATUS = { OK: '#0ca30c', INFO: '#3987e5', WARNING: '#fab219', CRITICAL: '#d03b3b' };
-  const HEALTH_FILL = { OK: '#24452a', INFO: '#1f3a5c', WARNING: '#5c4714', CRITICAL: '#6a2424' };
-  const LINE = { temp: '#e66767', co2: '#9085e9', occ: '#3987e5', power: '#d95926', out: '#c98500' };
+  // Light theme. Sequential = one hue (blue) light→dark; diverging = blue ↔ red around a neutral grey;
+  // series colours are the validated categorical slots (blue, orange, aqua, violet, yellow).
+  const SEQ = ['#f3f1ec', '#cde2fb', '#86b6ef', '#3987e5', '#1c5cab'];
+  const DIV_COLD = ['#f0efec', '#b7d3f6', '#5598e7'];
+  const DIV_HOT = ['#f0efec', '#f6b9b4', '#e34948'];
+  const STATUS = { OK: '#2f8a4c', INFO: '#2a78d6', WARNING: '#e9a100', CRITICAL: '#c43c3c' };
+  const HEALTH_FILL = { OK: '#e6f1e9', INFO: '#e3eefb', WARNING: '#fcefd0', CRITICAL: '#f8dcdb' };
+  const LINE = { power: '#2a78d6', temp: '#eb6834', occ: '#1baf7a', co2: '#6250d6', lux: '#eda100', out: '#9b968b' };
 
   function luminance(h) {
     const [r, g, b] = hex(h).map(v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; });
     return .2126 * r + .7152 * g + .0722 * b;
   }
-  const inkFor = fill => luminance(fill) > 0.32 ? '#111110' : '#f6f5f2';
+  const inkFor = fill => luminance(fill) > 0.3 ? "#18202f" : "#ffffff";
 
   const METRICS = {
     temperature: {
@@ -58,7 +60,7 @@
       color: (l) => l.temperature >= 24 ? ramp(DIV_HOT, (l.temperature - 24) / 8) : ramp(DIV_COLD, (24 - l.temperature) / 6),
       value: l => l.temperature.toFixed(1) + '°',
       sub: (l, r) => `${l.humidity.toFixed(0)}% RH · ${l.occupancy}/${r.capacity} ppl`,
-      legend: () => `<div>Cooler ← 24 °C → warmer</div><div class="ramp" style="background:linear-gradient(90deg,${DIV_COLD[2]},${DIV_COLD[1]},${DIV_COLD[0]},${DIV_HOT[1]},${DIV_HOT[2]})"></div><div class="ramp-labels"><span>18°</span><span>24°</span><span>32°</span></div>`,
+      legend: () => `<div class="lg-ramp"><span>Temperature</span><div><div class="ramp" style="background:linear-gradient(90deg,${DIV_COLD[2]},${DIV_COLD[1]},${DIV_COLD[0]},${DIV_HOT[1]},${DIV_HOT[2]})"></div><div class="ramp-labels"><span>18°</span><span>24°</span><span>32 °C</span></div></div></div>`,
     },
     occupancy: {
       label: 'Occupancy',
@@ -68,21 +70,21 @@
       legend: () => seqLegend('Share of capacity', '0%', '100%'),
     },
     co2: {
-      label: 'Air quality (CO₂)',
+      label: 'CO₂',
       color: l => ramp(SEQ, (l.co2 - 420) / 1100),
       value: l => `${l.co2}`,
       sub: l => `ppm · ${co2Label(l.co2)}`,
       legend: () => seqLegend('CO₂ concentration', '420', '1500+ ppm'),
     },
     power: {
-      label: 'Power draw',
+      label: 'Power',
       color: l => ramp(SEQ, l.power / 9000),
       value: l => fmtKw(l.power),
       sub: l => `kW · ${l.energyKwh.toFixed(1)} kWh today`,
       legend: () => seqLegend('Electrical load', '0', '9+ kW'),
     },
     health: {
-      label: 'Alert status',
+      label: 'Status',
       color: l => HEALTH_FILL[l.health],
       value: l => ({ OK: 'OK', INFO: 'Info', WARNING: 'Warn', CRITICAL: 'Crit' }[l.health]),
       sub: (l, r) => `${l.temperature.toFixed(1)}° · ${l.co2} ppm · ${l.occupancy} ppl`,
@@ -90,7 +92,7 @@
         `<div class="leg-row"><span class="sw" style="background:${HEALTH_FILL[s]};box-shadow:inset 0 0 0 2px ${STATUS[s]}"></span>${sevIcon(s)}${sevName(s)}</div>`).join(''),
     },
   };
-  const seqLegend = (title, lo, hi) => `<div>${title}</div><div class="ramp" style="background:linear-gradient(90deg,${SEQ.join(',')})"></div><div class="ramp-labels"><span>${lo}</span><span>${hi}</span></div>`;
+  const seqLegend = (title, lo, hi) => `<div class="lg-ramp"><span>${title}</span><div><div class="ramp" style="background:linear-gradient(90deg,${SEQ.join(',')})"></div><div class="ramp-labels"><span>${lo}</span><span>${hi}</span></div></div></div>`;
   const co2Label = c => c < 800 ? 'good' : c < 1000 ? 'fair' : c < 1500 ? 'poor' : 'very poor';
   const sevName = s => ({ OK: 'Normal', INFO: 'Info', WARNING: 'Warning', CRITICAL: 'Critical' }[s] || s);
   const sevIcon = (s, cls = '') => {
@@ -193,8 +195,8 @@
     $('#userChip').title = `Signed in as ${me.username} · ${me.roleDescription}`;
     $('#logoutBtn').onclick = () => api('POST', '/api/auth/logout').catch(() => {}).then(() => location.reload());
     if (!can.operate) {
-      for (const el of $$('#speedSeg button, #pauseBtn, .toggles input')) el.disabled = true;
-      $('.controls').title = 'Viewers can watch the simulation; operators and admins control it';
+      for (const el of $$('#speedSeg button, #pauseBtn, #ffBtn, #smartToggle')) el.disabled = true;
+      $('.ctl-group').title = 'Viewers can watch the simulation; operators and admins control it';
     }
   }
 
@@ -221,8 +223,10 @@
       return;
     }
 
-    const [snap, hist] = await Promise.all([api('GET', '/api/snapshot'), api('GET', '/api/history')]);
+    const [snap, hist, scenarios] = await Promise.all([api('GET', '/api/snapshot'), api('GET', '/api/history'),
+      api('GET', '/api/scenarios').catch(() => [])]);
     S.bHist = hist;
+    S.scenarios = scenarios;
     applySnapshot(snap, true);
     buildNav();
     buildMetricList();
@@ -286,14 +290,17 @@
     S.lastTick = snap.tick;
     if (initial) return;
     if (newTick && snap.tick % 5 === 0) loadForecasts();
-    if (newTick && S.view === 'analytics' && snap.tick % 15 === 0) loadAnalytics();
+    if (newTick && S.view === 'analytics' && snap.tick % 30 === 0) loadAnalytics();
     renderHeader();
+    renderScenarioBanner();
     renderKpis();
     updateNav();
     updatePlan();
     updateInspector();
     renderAlerts();
     renderLog();
+    if (S.view === 'alerts') renderAlertCenter();
+    if (S.view === 'scenarios') updateScenarios();
   }
 
   function pushHist(arr, p) {
@@ -312,9 +319,27 @@
     $('#pauseIcon').innerHTML = s.settings.paused ? '<path d="M7 5l12 7-12 7z"/>' : '<path d="M8 5v14M16 5v14"/>';
     $('#pauseBtn').setAttribute('aria-label', s.settings.paused ? 'Resume simulation' : 'Pause simulation');
     $('#smartToggle').checked = s.settings.smartMode;
-    $('#heatToggle').checked = s.settings.heatwave;
-    $('#evacToggle').checked = s.settings.evacuation;
-    if (s.settings.paused) setConn('live', 'Paused');
+    $('#seedNote').textContent = s.settings.seed;
+    if (s.settings.paused) setConn('paused', 'Paused');
+    else if ($('#conn').classList.contains('paused')) setConn('live', 'Live');
+    const active = s.alerts.filter(a => a.active);
+    const crit = active.some(a => a.severity === 'CRITICAL'), warn = active.some(a => a.severity === 'WARNING');
+    const bc = $('#bellCount');
+    bc.hidden = !active.length;
+    bc.textContent = active.length;
+    bc.className = 'dot-count' + (crit ? '' : warn ? ' warn' : ' info');
+    $('#bellBtn').setAttribute('aria-label', `Open the alert center (${active.length} active)`);
+  }
+
+  /** The purple banner under the top bar while a what-if scenario runs. */
+  function renderScenarioBanner() {
+    const sc = S.snap.scenario, el = $('#scenarioBanner');
+    if (!sc) { el.hidden = true; el._html = null; return; }
+    el.hidden = false;
+    const left = sc.remainingMinutes != null ? ` · ends ${sc.endsAt} (${sc.remainingMinutes} min left)` : ' · runs until stopped';
+    setHtml(el, `<div class="sb-ico"><svg><use href="#n-scenarios"/></svg></div>
+      <div><b>Scenario running: ${esc(sc.title)}</b><div class="sb-meta">${esc(sc.category)} · started ${sc.startedAt} by ${esc(sc.startedBy)}${left} · simulated readings reflect this scenario</div></div>
+      <div class="sb-actions"><button class="btn" data-sb="view">Details</button>${can.operate ? '<button class="btn primary" data-sb="stop">Return to normal</button>' : ''}</div>`);
   }
 
   function renderKpis() {
@@ -331,7 +356,7 @@
     $('#kCo2').textContent = s.avgCo2;
     $('#kCo2Sub').textContent = `Air quality ${co2Label(s.avgCo2)}`;
     $('#kDevOn').textContent = s.devicesOn;
-    $('#kDevTotal').textContent = `/ ${s.devicesTotal} on`;
+    $('#kDevTotal').textContent = `/ ${s.devicesTotal} · ${s.rooms} rooms`;
     $('#kDevFault').innerHTML = s.devicesFault ? `${sevIcon('CRITICAL')} ${s.devicesFault} faulty` : `${sevIcon('OK')} No faults`;
     const active = S.snap.alerts.filter(a => a.active);
     const crit = active.filter(a => a.severity === 'CRITICAL').length;
@@ -355,7 +380,10 @@
   }
 
   // ------------------------------------------------------------------ nav
-  const NAMED_VIEWS = ['building', 'analytics', 'manage'];
+  const NAMED_VIEWS = ['building', 'analytics', 'alerts', 'scenarios', 'manage'];
+  const navBtn = (view, icon, name, meta, cls = '') =>
+    `<button class="view-btn ${cls}" data-view="${view}"><svg class="vb-ico" aria-hidden="true"><use href="#${icon}"/></svg>` +
+    `<span class="vb-text"><span class="vb-name">${name}</span><span class="vb-meta" data-meta="${view}">${meta}</span></span><span data-badge="${view}"></span></button>`;
 
   function buildNav() {
     $('#viewNav').addEventListener('click', e => {
@@ -367,10 +395,15 @@
 
   function buildNavButtons() {
     const floors = [...S.model.floors].sort((a, b) => b.level - a.level);
-    $('#viewNav').innerHTML = `<button class="view-btn" data-view="building"><span class="vb-name">Whole building <span class="badge">3D</span></span><span class="vb-meta" data-meta="building"></span></button>` +
-      `<button class="view-btn" data-view="analytics"><span class="vb-name">Analytics</span><span class="vb-meta">Patterns, history &amp; rankings</span></button>` +
-      floors.map(f => `<button class="view-btn" data-view="${f.id}"><span class="vb-name">${esc(f.name)}<span data-badge="${f.id}"></span></span><span class="vb-meta" data-meta="${f.id}"></span></button>`).join('') +
-      (can.admin ? `<button class="view-btn manage-btn" data-view="manage"><span class="vb-name">Manage <span class="badge">Admin</span></span><span class="vb-meta">Building, rooms, devices &amp; users</span></button>` : '');
+    $('#viewNav').innerHTML =
+      `<div class="nav-label">Monitor</div>` +
+      navBtn('building', 'n-overview', 'Overview', '3D building') +
+      floors.map(f => navBtn(f.id, 'n-floor', esc(f.name), '')).join('') +
+      `<div class="nav-label">Investigate</div>` +
+      navBtn('analytics', 'n-analytics', 'Analytics', 'History, patterns, rankings') +
+      navBtn('alerts', 'n-alerts', 'Alerts', 'Alert center') +
+      navBtn('scenarios', 'n-scenarios', 'Scenarios', 'What-if simulation') +
+      (can.admin ? `<div class="nav-label">Administer</div>` + navBtn('manage', 'n-manage', 'Manage', 'Building, rooms, users') : '');
     updateNav();
   }
 
@@ -387,15 +420,27 @@
   }
 
   function updateNav() {
-    $$('.view-btn').forEach(b => b.classList.toggle('on', String(S.view) === b.dataset.view));
+    $$('.view-btn').forEach(b => {
+      const on = String(S.view) === b.dataset.view;
+      b.classList.toggle('on', on);
+      if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+    });
     const s = S.snap.summary;
     const bm = $('[data-meta="building"]');
     if (bm) bm.textContent = `${S.model.floors.length} floors · ${s.occupancy} people · ${s.powerKw.toFixed(1)} kW`;
     for (const f of S.model.floors) {
       const st = floorStats(f);
-      $(`[data-meta="${f.id}"]`).textContent = `${st.occ} people · ${fmtKw(st.w)} kW`;
-      $(`[data-badge="${f.id}"]`).innerHTML = st.alerts ? `<span class="badge">${sevIcon(st.worst)}${st.alerts}</span>` : '';
+      const m = $(`[data-meta="${f.id}"]`), bd = $(`[data-badge="${f.id}"]`);
+      if (m) m.textContent = `${f.rooms.length} rooms · ${st.occ} people`;
+      if (bd) bd.innerHTML = st.alerts ? `<span class="nav-badge ${st.worst === 'CRITICAL' ? 'crit' : st.worst === 'WARNING' ? 'warn' : ''}">${st.alerts}</span>` : '';
     }
+    const active = S.snap.alerts.filter(a => a.active);
+    const ab = $('[data-badge="alerts"]');
+    if (ab) ab.innerHTML = active.length ? `<span class="nav-badge ${active.some(a => a.severity === 'CRITICAL') ? 'crit' : active.some(a => a.severity === 'WARNING') ? 'warn' : ''}">${active.length}</span>` : '';
+    const sb = $('[data-badge="scenarios"]');
+    if (sb) sb.innerHTML = S.snap.scenario ? '<span class="nav-badge live">LIVE</span>' : '';
+    const sm = $('[data-meta="scenarios"]');
+    if (sm) sm.textContent = S.snap.scenario ? S.snap.scenario.title : 'What-if simulation';
   }
 
   function buildMetricList() {
@@ -419,7 +464,7 @@
       b.setAttribute('aria-checked', on);
     });
     $('#legend').innerHTML = METRICS[S.metric].legend() +
-      `<div class="leg-dev"><span><i class="dd" style="background:#2fd12f"></i>On</span><span><i class="dd" style="background:#5d5d57"></i>Off</span><span><i class="dd" style="background:${STATUS.CRITICAL}"></i>Fault</span><span><i class="dd" style="background:#f0efec"></i>Person</span></div>`;
+      `<div class="leg-dev"><span><i class="dd" style="background:${STATUS.OK}"></i>Device on</span><span><i class="dd" style="background:#fff"></i>Off</span><span><i class="dd" style="background:${STATUS.CRITICAL}"></i>Fault</span><span><i class="dd" style="background:#18202f"></i>Person</span></div>`;
   }
 
   // ------------------------------------------------------------------ views
@@ -428,30 +473,52 @@
     const stage = $('#stage');
     stage.innerHTML = '';
     S.planRefs = [];
+    S.ac = null;
+    S.sc = null;
     hideTip();
-    document.body.classList.toggle('analytics-mode', v === 'analytics');
-    document.body.classList.toggle('manage-mode', v === 'manage');
+    const isPlan = v === 'building' || typeof v === 'number';
+    document.body.classList.toggle('view-plan', isPlan);
+    document.body.classList.toggle('view-wide', !isPlan);
+    $('#stageTools').hidden = !isPlan;
+    const page = (crumb, title) => { $('#crumb').textContent = crumb; $('#pageTitle').textContent = title; document.title = `${title} · TwinSpace`; };
     if (v === 'manage') {
+      page('Administer', 'Manage');
       $('#stageTitle').textContent = 'Manage TwinSpace';
       $('#stageSub').textContent = 'Changes apply to the live twin straight away';
-      $('#stageHint').textContent = 'Admin only';
       window.TwinAdmin.render(stage);
       updateNav();
       return;
     }
     if (v === 'analytics') {
+      page('Investigate', 'Analytics');
       $('#stageTitle').textContent = 'Historical analytics';
-      $('#stageSub').textContent = 'From stored sensor readings, sampled every 15 simulated minutes';
-      $('#stageHint').textContent = 'Hover the bars for values · click a room to inspect it';
+      $('#stageSub').textContent = 'Aggregated from SIMULATED readings stored every 15 simulated minutes';
       renderAnalyticsShell(stage);
       loadAnalytics();
       updateNav();
       return;
     }
+    if (v === 'alerts') {
+      page('Investigate', 'Alerts');
+      $('#stageTitle').textContent = 'Alert center';
+      $('#stageSub').textContent = 'Rule-based alerts raised by the simulation, newest first';
+      renderAlertCenterShell(stage);
+      updateNav();
+      return;
+    }
+    if (v === 'scenarios') {
+      page('Investigate', 'Scenarios');
+      $('#stageTitle').textContent = 'What-if scenarios';
+      $('#stageSub').textContent = 'Reproducible situations that change the simulation inputs. Effects appear in readings, alerts and analytics';
+      renderScenarios(stage);
+      updateNav();
+      return;
+    }
     if (v === 'building') {
+      page(S.model.building.campus, 'Overview');
       $('#stageTitle').textContent = S.model.building.name;
       $('#stageSub').textContent = `${S.model.floors.length} floors · ${Object.keys(S.rooms).length} rooms · ${Object.keys(S.devices).length} devices`;
-      $('#stageHint').textContent = 'Hover a floor to lift it · click to open';
+      $('#stageHint').textContent = 'Hover a floor to lift it · click or press Enter to open';
       const wrap = document.createElement('div');
       wrap.className = 'stack-wrap';
       const stack = document.createElement('div');
@@ -469,19 +536,35 @@
         slab.appendChild(plan);
         slab.insertAdjacentHTML('beforeend', `<div class="slab-edge"></div><div class="slab-tag"><b>${esc(f.name)}</b><span data-slab="${f.id}"></span></div>`);
         slab.addEventListener('click', () => setView(f.id));
+        slab.tabIndex = 0;
+        slab.setAttribute('role', 'button');
+        slab.setAttribute('aria-label', `Open ${f.name}`);
+        slab.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setView(f.id); } });
+        plan.querySelectorAll('.room').forEach(g => { g.removeAttribute('tabindex'); g.removeAttribute('role'); });
         stack.appendChild(slab);
       }
       wrap.appendChild(stack);
       stage.appendChild(wrap);
+      fitStack();
     } else {
       const f = S.model.floors.find(x => x.id === v);
+      page(`${S.model.building.name} · Floors`, f.name);
       $('#stageTitle').textContent = `${f.name}`;
-      $('#stageSub').textContent = `${S.model.building.name} · Level ${f.level} · ${f.rooms.length} rooms`;
-      $('#stageHint').textContent = 'Click a room to inspect and control it';
+      $("#stageSub").textContent = `Level ${f.level} · ${f.rooms.length} rooms · ${Math.round(f.rooms.reduce((a, r) => a + r.areaM2, 0))} m² of rooms`;
+      $('#stageHint').textContent = 'Click a room (or Tab + Enter) to inspect and control it';
       stage.appendChild(buildPlan(f, { mini: false }));
     }
     updateNav();
     updatePlan();
+  }
+
+  /** Scales the 3D building so the whole stack (and its floor tags) fits the stage at any width. */
+  function fitStack() {
+    const wrap = $('.stack-wrap');
+    if (!wrap) return;
+    const sc = clamp(wrap.clientWidth / 900, 0.45, 1);
+    wrap.style.height = Math.round(540 * Math.max(sc, 0.7)) + 'px';
+    wrap.querySelector('.stack').style.setProperty('--sc', sc.toFixed(3));
   }
 
   function buildPlan(floor, { mini }) {
@@ -509,7 +592,7 @@
       for (let i = 0; i < 40; i++) {
         const px = r.x + 16 + rand(r.id * 97 + i) * (r.w - 32);
         const py = r.y + 70 + rand(r.id * 131 + i * 7) * (r.h - 120);
-        people.push(`<circle class="person" cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="${mini ? 5 : 3.6}" fill="#f0efec" opacity="0" style="animation-delay:-${(rand(i * 13 + r.id) * 6).toFixed(2)}s"/>`);
+        people.push(`<circle class="person" cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="${mini ? 5 : 3.6}" fill="#18202f" opacity="0" style="animation-delay:-${(rand(i * 13 + r.id) * 6).toFixed(2)}s"/>`);
       }
       const devs = r.devices.map((d, i) => {
         const per = Math.max(1, Math.floor((r.w - 24) / 16));
@@ -517,7 +600,7 @@
         return `<circle class="dev OFF" data-dev="${d.id}" cx="${dx}" cy="${dy}" r="${mini ? 6 : 5}"><title>${esc(d.name)}</title></circle>`;
       }).join('');
       g.innerHTML = `
-        <rect class="room-fill" x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" rx="6"/>
+        <rect class="room-fill" x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" rx="6" fill="#f0efec"/>
         <line class="door" x1="${cx - 20}" y1="${doorY}" x2="${cx + 20}" y2="${doorY}"/>
         <g class="people">${people.join('')}</g>
         ${mini ? `<text class="r-name" x="${r.x + 12}" y="${r.y + 34}" style="font-size:24px">${esc(r.code)}</text>` : `
@@ -527,7 +610,11 @@
         <text class="r-sub" x="${r.x + r.w - 12}" y="${r.y + r.h - 16}" text-anchor="end"></text>`}
         <g class="devs">${devs}</g>
         <rect class="room-ring" x="${r.x + 2}" y="${r.y + 2}" width="${r.w - 4}" height="${r.h - 4}" rx="5" visibility="hidden"/>`;
+      g.setAttribute('tabindex', '0');
+      g.setAttribute('role', 'button');
+      g.setAttribute('aria-label', `${r.code} ${r.name}, ${r.typeLabel}. Press Enter to inspect`);
       g.addEventListener('click', e => { e.stopPropagation(); selectRoom(r.id); });
+      g.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectRoom(r.id); } });
       g.addEventListener('mousemove', e => showTip(e, r.id));
       g.addEventListener('mouseleave', hideTip);
       svg.appendChild(g);
@@ -638,12 +725,13 @@
     el.innerHTML = `
       <div class="insp-head">
         <div>
-          <span class="code-chip">${esc(r.code)}</span>
+          <span class="code-chip">${esc(r.code)}</span> <span class="tag sim" title="All readings for this room are generated by the simulation">Simulated</span>
           <h2>${esc(r.name)}</h2>
-          <div class="insp-sub">${esc(r.typeLabel)} · ${esc(r.floorName)} · seats ${r.capacity}</div>
+          <div class="insp-sub">${esc(r.typeLabel)} · ${esc(r.floorName)} · capacity ${r.capacity}</div>
         </div>
         <div style="display:flex;gap:4px;align-items:center"><span class="health" data-i="health"></span><button class="close-btn" data-i="close" aria-label="Close room">×</button></div>
       </div>
+      <div class="facts"><span>${r.areaM2} m²</span><span>${r.devices.length} devices</span><span title="Simulated sensors">Sensors: ${r.sensors.map(esc).join(', ')}</span><span data-i="vent"></span></div>
       <div class="stat-grid">
         <div class="stat"><div class="s-label">Temperature</div><div class="s-val" data-i="temp"></div><div class="s-note" data-i="tempNote"></div></div>
         <div class="stat"><div class="s-label">Humidity</div><div class="s-val" data-i="hum"></div><div class="s-note">relative</div></div>
@@ -655,7 +743,7 @@
       <div class="room-alerts" data-i="alerts"></div>
 
       ${can.operate ? `<div class="section">
-        <div class="panel-title">Controls &amp; scenarios</div>
+        <div class="panel-title"><span>Controls &amp; what-if</span><span class="pill-note">changes the simulation</span></div>
         <div class="control-row"><div class="cr-label">AC setpoint<small>Target temperature for running ACs</small></div>
           <div class="stepper"><button data-i="spDown" aria-label="Lower setpoint">−</button><span data-i="sp"></span><button data-i="spUp" aria-label="Raise setpoint">+</button></div></div>
         <div class="control-row"><div class="cr-label">Simulate head-count<small data-i="ovNote"></small></div>
@@ -675,12 +763,12 @@
       </div>
 
       <div class="section">
-        <div class="panel-title"><span>Outlook · next hour</span><span class="pill-note">prediction</span></div>
+        <div class="panel-title"><span>Outlook · next 60 min</span><span class="tag fc">Forecast</span></div>
         <div class="room-alerts" data-i="outlook"><div class="room-alert"><span>Computing forecast…</span></div></div>
       </div>
 
       <div class="section">
-        <div class="panel-title"><span>Live trends</span><span class="pill-note">dashed = forecast</span></div>
+        <div class="panel-title"><span>Live trends</span><span class="pill-note">simulated · dashed = forecast</span></div>
         <div class="charts" data-i="charts"></div>
       </div>`;
 
@@ -727,13 +815,19 @@
     const r = S.rooms[S.selected], l = S.live.rooms[S.selected];
     const q = S.insp.q;
     q('health').innerHTML = `${sevIcon(l.health)} ${sevName(l.health)}`;
+    q('health').className = 'health h-' + l.health;
+    q('vent').textContent = `Ventilation ${l.ventilationPct}%`;
+    q('vent').style.color = l.ventilationPct < 100 ? 'var(--critical)' : '';
+    q('co2').closest('.stat').classList.toggle('bad', l.co2 >= 1000);
+    q('temp').closest('.stat').classList.toggle('bad', l.temperature >= (r.type === 'SERVER_ROOM' ? 26 : 29) && (l.occupancy > 0 || r.type === 'SERVER_ROOM'));
+    q('occ').closest('.stat').classList.toggle('bad', l.occupancy > r.capacity);
     q('temp').innerHTML = `${l.temperature.toFixed(1)}<small>°C</small>`;
     q('tempNote').textContent = `setpoint ${l.setpoint.toFixed(1)}°`;
     q('hum').innerHTML = `${l.humidity.toFixed(0)}<small>%</small>`;
     q('co2').innerHTML = `${l.co2}<small>ppm</small>`;
     q('co2Note').textContent = co2Label(l.co2);
     q('occ').innerHTML = `${l.occupancy}<small>/ ${r.capacity}</small>`;
-    q('occNote').textContent = l.occupancyOverride != null ? 'scenario override' : 'from timetable';
+    q('occNote').textContent = l.occupancyOverride != null ? 'what-if override' : 'synthetic timetable';
     q('power').innerHTML = `${fmtKw(l.power)}<small>kW</small>`;
     q('energy').textContent = `${l.energyKwh.toFixed(1)} kWh today`;
     q('lux').innerHTML = `${l.lux}<small>lux</small>`;
@@ -794,8 +888,8 @@
       <div class="insp-head"><div><span class="code-chip">BUILDING</span><h2>${esc(b.name)}</h2><div class="insp-sub">${esc(b.campus)}</div></div></div>
       <p class="overview-desc">${esc(b.description)}</p>
       <div class="section"><div class="panel-title">Floors</div><table class="floor-table"><thead><tr><th>Floor</th><th>People</th><th>Power</th><th>Avg temp</th><th>Alerts</th></tr></thead><tbody data-i="floors"></tbody></table></div>
-      <div class="section"><div class="panel-title"><span>Outlook</span><span class="pill-note">prediction</span></div><div class="room-alerts" data-i="outlook"><div class="room-alert"><span>Computing forecast…</span></div></div></div>
-      <div class="section"><div class="panel-title"><span>Building trends</span><span class="pill-note">dashed = forecast</span></div><div class="charts" data-i="charts"></div></div>
+      <div class="section"><div class="panel-title"><span>Outlook · next 6 h</span><span class="tag fc">Forecast</span></div><div class="room-alerts" data-i="outlook"><div class="room-alert"><span>Computing forecast…</span></div></div></div>
+      <div class="section"><div class="panel-title"><span>Building trends</span><span class="pill-note">simulated · dashed = forecast</span></div><div class="charts" data-i="charts"></div></div>
       <div class="section"><div class="panel-title">Hotspots</div><div class="room-alerts" data-i="hot"></div></div>`;
     const charts = el.querySelector('[data-i="charts"]');
     S.ov = {
@@ -847,7 +941,7 @@
     wrap.className = 'chart';
     const legend = series.length > 1
       ? `<div class="chart-legend">${series.map(s => `<span><i style="background:${s.color}"></i>${esc(s.name)}</span>`).join('')}</div>` : '';
-    wrap.innerHTML = `<div class="chart-head"><span class="c-title">${esc(title)} <span style="color:var(--text-muted);font-weight:400">(${esc(unit)})</span></span><span class="c-now"></span></div>${legend}<svg></svg><div class="chart-tip"></div>`;
+    wrap.innerHTML = `<div class="chart-head"><span class="c-title">${esc(title)} <span class="c-unit">(${esc(unit)})</span></span><span class="c-now"></span></div>${legend}<svg></svg><div class="chart-tip"></div>`;
     host.appendChild(wrap);
     const svg = wrap.querySelector('svg'), tip = wrap.querySelector('.chart-tip'), now = wrap.querySelector('.c-now');
     let data = [], fc = [], hover = null, geom = null;
@@ -920,6 +1014,8 @@
 
   // ------------------------------------------------------------------ analytics view
   const AN = { roomId: '', days: 7 };
+  const chartBox = (id, title, unit, cls = 'bars') =>
+    `<div class="chart"><div class="chart-head"><span class="c-title">${title} <span class="c-unit">(${unit})</span></span><span class="c-now" id="${id}Now"></span></div><svg id="${id}" class="${cls}" role="img" aria-label="${title}"></svg><div class="chart-tip"></div></div>`;
 
   function renderAnalyticsShell(stage) {
     const opts = S.model.floors.map(f => `<optgroup label="${esc(f.name)}">${f.rooms.map(r =>
@@ -927,84 +1023,289 @@
     stage.innerHTML = `<div class="analytics">
       <div class="an-toolbar">
         <label>Scope <select id="anScope"><option value="">Whole building</option>${opts}</select></label>
-        <div class="seg small" id="anDays">${[1, 3, 7].map(d => `<button data-d="${d}" class="${d === AN.days ? 'on' : ''}">${d === 1 ? 'Today' : 'Last ' + d + ' days'}</button>`).join('')}</div>
-        <span class="an-samples" id="anSamples"></span>
+        <div class="seg small" id="anDays" aria-label="Time range">${[1, 7, 14, 30].map(d => `<button data-d="${d}" class="${d === AN.days ? 'on' : ''}">${d === 1 ? 'Today' : d + ' days'}</button>`).join('')}</div>
+        <span class="an-samples"><span class="tag sim">Simulated history</span><span id="anSamples"></span></span>
       </div>
-      <div class="room-alerts an-insights" id="anInsights"></div>
-      <div class="an-grid">
-        <div class="chart"><div class="chart-head"><span class="c-title">Average power by hour of day <span style="color:var(--text-muted);font-weight:400">(kW)</span></span></div><svg id="anPower" class="bars"></svg><div class="chart-tip"></div></div>
-        <div class="chart"><div class="chart-head"><span class="c-title">Average occupancy by hour of day <span style="color:var(--text-muted);font-weight:400">(people)</span></span></div><svg id="anOcc" class="bars"></svg><div class="chart-tip"></div></div>
-      </div>
-      <div class="an-grid">
-        <div><div class="panel-title">Daily summary</div><table class="floor-table" id="anDaily"></table></div>
-        <div><div class="panel-title">Rooms by energy use</div><div class="an-scroll"><table class="floor-table" id="anRooms"></table></div></div>
-      </div>
+      <div id="anBody"><div class="loading"><div class="spinner"></div>Aggregating stored readings…</div></div>
     </div>`;
     $('#anScope').value = AN.roomId;
-    $('#anScope').onchange = e => { AN.roomId = e.target.value; loadAnalytics(); };
+    $('#anScope').onchange = e => { AN.roomId = e.target.value; loadAnalytics(true); };
     $('#anDays').addEventListener('click', e => {
       const b = e.target.closest('button');
       if (!b) return;
       AN.days = +b.dataset.d;
       $$('#anDays button').forEach(x => x.classList.toggle('on', x === b));
-      loadAnalytics();
+      loadAnalytics(true);
     });
+  }
+
+  function renderAnalyticsBody() {
+    $('#anBody').innerHTML = `
+      <div class="room-alerts an-insights" id="anInsights"></div>
+      <div class="an-grid" style="grid-template-columns:1fr">${chartBox('anDaily', 'Energy per day', 'kWh · weekends lighter', 'bars daily')}</div>
+      <div class="an-grid">${chartBox('anPower', 'Average power by hour of day', 'kW')}${chartBox('anOcc', 'Average occupancy by hour of day', 'people')}</div>
+      <div class="an-grid">${chartBox('anTemp', 'Average indoor temperature by hour', '°C')}${chartBox('anCo2', 'Peak CO₂ by hour (room average)', 'ppm')}</div>
+      <div class="an-grid">
+        <div class="an-block"><div class="panel-title">Rooms compared</div><div class="an-scroll"><table class="floor-table" id="anRooms"></table></div></div>
+        <div class="an-block"><div class="panel-title">Daily summary</div><div class="an-scroll"><table class="floor-table" id="anDailyTable"></table></div></div>
+      </div>
+      <div class="an-block"><div class="panel-title"><span>Simulated incidents in this period</span></div><div class="incident-list" id="anIncidents"></div></div>`;
     $('#anRooms').addEventListener('click', e => {
       const tr = e.target.closest('tr[data-room]');
       if (tr) selectRoom(+tr.dataset.room);
     });
   }
 
-  async function loadAnalytics() {
+  async function loadAnalytics(reset = false) {
     if (S.view !== 'analytics') return;
+    if (reset || !$('#anInsights')) $('#anBody').innerHTML = '<div class="loading"><div class="spinner"></div>Aggregating stored readings…</div>';
     let a;
     try { a = await api('GET', `/api/analytics?days=${AN.days}${AN.roomId ? '&roomId=' + AN.roomId : ''}`); }
-    catch (e) { toast(e.message, true); return; }
+    catch (e) {
+      if (S.view === 'analytics') $('#anBody').innerHTML = `<div class="error-state">${sevIcon('CRITICAL')}<div><b>Couldn't load analytics.</b><br>${esc(e.message)}</div></div>`;
+      return;
+    }
     if (S.view !== 'analytics') return;
-    $('#anSamples').textContent = `${a.samples.toLocaleString()} readings · ${esc(a.scope)}`;
-    $('#anInsights').innerHTML = (a.insights.length ? a.insights : ['Not enough history yet.'])
-      .map(i => `<div class="room-alert">${sevIcon('INFO')}<span>${esc(i)}</span></div>`).join('');
-    barChart($('#anPower'), a.hourly.map(h => h.avgPowerKw), LINE.power, 'kW', 1);
-    barChart($('#anOcc'), a.hourly.map(h => h.avgOccupancy), LINE.occ, 'people', 0);
-    $('#anDaily').innerHTML = `<thead><tr><th>Day</th><th>Energy</th><th>Peak</th><th>Avg temp</th><th>Max temp</th><th>Max CO₂</th><th>Peak people</th></tr></thead><tbody>` +
-      a.daily.map(d => `<tr><td>${esc(d.date)}</td><td>${d.energyKwh.toFixed(0)} kWh</td><td>${d.peakPowerKw.toFixed(1)} kW</td><td>${d.avgTemp.toFixed(1)} °C</td><td>${d.maxTemp.toFixed(1)} °C</td><td>${d.maxCo2}</td><td>${d.peakOccupancy}</td></tr>`).join('') + '</tbody>';
-    $('#anRooms').innerHTML = `<thead><tr><th>Room</th><th>Energy</th><th>Used 9–17</th><th>Too warm</th><th>Poor air</th></tr></thead><tbody>` +
-      a.rooms.map(r => `<tr class="clickable" data-room="${r.roomId}"><td><span class="code-chip">${esc(r.code)}</span> ${esc(r.name)}</td><td>${r.energyKwh.toFixed(0)} kWh</td><td>${r.utilisation.toFixed(0)}%</td><td>${r.hotHours ? r.hotHours.toFixed(1) + ' h' : '—'}</td><td>${r.poorAirHours ? r.poorAirHours.toFixed(1) + ' h' : '—'}</td></tr>`).join('') + '</tbody>';
+    if (!$('#anInsights')) renderAnalyticsBody();
+    $('#anSamples').textContent = `${a.samples.toLocaleString()} readings · ${a.scope}`;
+    if (!a.samples) {
+      $('#anInsights').innerHTML = `<div class="room-alert">${sevIcon('INFO')}<span>No stored readings in this range yet. The simulation stores one every 15 simulated minutes.</span></div>`;
+    } else {
+      $('#anInsights').innerHTML = a.insights.map(i => `<div class="room-alert">${sevIcon('INFO')}<span>${esc(i)}</span></div>`).join('');
+    }
+    const hourLabel = i => `${String(i).padStart(2, '0')}:00–${String(i + 1).padStart(2, '0')}:00`;
+    barChart($('#anDaily'), a.daily.map(d => d.energyKwh), LINE.power, 'kWh', 0, {
+      labels: a.daily.map(d => d.date.replace(' (so far)', '*').split(' ').slice(1).join(' ')),
+      muted: a.daily.map(d => d.weekend), tip: i => a.daily[i].date + (a.daily[i].weekend ? ' (weekend)' : ''),
+      every: Math.ceil(a.daily.length / 15),
+    });
+    barChart($('#anPower'), a.hourly.map(h => h.avgPowerKw), LINE.power, 'kW', 1, { tip: hourLabel });
+    barChart($('#anOcc'), a.hourly.map(h => h.avgOccupancy), LINE.occ, 'people', 0, { tip: hourLabel });
+    barChart($('#anTemp'), a.hourly.map(h => h.avgTemp), LINE.temp, '°C', 1, { tip: hourLabel, min: Math.min(...a.hourly.filter(h => h.avgTemp).map(h => h.avgTemp)) - 1 });
+    barChart($('#anCo2'), a.hourly.map(h => h.avgCo2), LINE.co2, 'ppm', 0, { tip: hourLabel, min: 380, ref: 1000, refLabel: 'limit' });
+    const peakDay = a.daily.reduce((m, d) => d.energyKwh > (m?.energyKwh ?? -1) ? d : m, null);
+    $('#anDailyNow').textContent = peakDay ? `peak ${peakDay.energyKwh.toFixed(0)} kWh` : '';
+    const peakHour = a.hourly.reduce((m, h) => h.avgPowerKw > m.avgPowerKw ? h : m, a.hourly[0]);
+    $('#anPowerNow').textContent = `peak ${peakHour.avgPowerKw.toFixed(1)} kW at ${String(peakHour.hour).padStart(2, '0')}:00`;
+    const maxEnergy = Math.max(...a.rooms.map(r => r.energyKwh), 1);
+    $('#anRooms').innerHTML = `<thead><tr><th>Room</th><th>Energy</th><th>Used 9–17</th><th>Avg °C</th><th>Too warm</th><th>Poor air</th></tr></thead><tbody>` +
+      (a.rooms.map(r => `<tr class="clickable" data-room="${r.roomId}" tabindex="0"><td><span class="code-chip">${esc(r.code)}</span> ${esc(r.name)}</td><td><span class="bar-cell"><i style="width:${(40 * r.energyKwh / maxEnergy).toFixed(0)}px"></i>${r.energyKwh.toFixed(0)} kWh</span></td><td>${r.utilisation.toFixed(0)}%</td><td>${r.avgTemp.toFixed(1)}</td><td>${r.hotHours ? r.hotHours.toFixed(1) + ' h' : '—'}</td><td>${r.poorAirHours ? r.poorAirHours.toFixed(1) + ' h' : '—'}</td></tr>`).join('')
+        || '<tr><td colspan="6" class="empty-note">No readings</td></tr>') + '</tbody>';
+    $('#anDailyTable').innerHTML = `<thead><tr><th>Day</th><th>Energy</th><th>Peak</th><th>Max temp</th><th>Max CO₂</th><th>Peak people</th></tr></thead><tbody>` +
+      [...a.daily].reverse().map(d => `<tr class="${d.weekend ? 'weekend' : ''}"><td>${esc(d.date)}</td><td>${d.energyKwh.toFixed(0)} kWh</td><td>${d.peakPowerKw.toFixed(1)} kW</td><td>${d.maxTemp.toFixed(1)} °C</td><td>${d.maxCo2}</td><td>${d.peakOccupancy}</td></tr>`).join('') + '</tbody>';
+    $('#anIncidents').innerHTML = a.incidents.length
+      ? a.incidents.map(i => `<div class="incident"><span class="tag ${i.source === 'HISTORY' ? 'sim' : 'fc'}">${i.source === 'HISTORY' ? 'Generated history' : 'Live run'}</span><span><b>${esc(i.title)}</b></span><span class="muted-small">${esc(i.startedAt)} → ${i.endedAt ? esc(i.endedAt) : 'running'}</span></div>`).join('')
+      : `<div class="empty">${sevIcon('OK')} No scenarios ran in this period.</div>`;
   }
 
-  function barChart(svg, values, color, unit, digits) {
-    const W = svg.clientWidth || 400, H = 150, L = 34, R = 6, T = 10, B = 18;
+  /** Vertical bar chart with hover tooltips. opts: labels, muted[], tip(i), every, min, ref, refLabel. */
+  function barChart(svg, values, color, unit, digits, opts = {}) {
+    const W = svg.clientWidth || 400, H = svg.classList.contains('daily') ? 170 : 150, L = 36, R = 6, T = 10, B = 18;
     svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
-    const max = Math.max(...values, 0.1) * 1.1;
+    if (!values.length || values.every(v => !v)) { svg.innerHTML = `<text class="axis-text" x="${W / 2}" y="${H / 2}" text-anchor="middle">No data in this range</text>`; return; }
+    const lo = opts.min != null && isFinite(opts.min) ? Math.max(0, opts.min) : 0;
+    const max = Math.max(...values, opts.ref ?? 0, lo + 0.1) * 1.08;
     const bw = (W - L - R) / values.length;
-    const y = v => T + (1 - v / max) * (H - T - B);
+    const y = v => T + (1 - (Math.max(v, lo) - lo) / (max - lo)) * (H - T - B);
+    const every = opts.every || 3;
     let s = '';
-    for (const gv of [0, max / 2, max]) s += `<line class="grid-line" x1="${L}" x2="${W - R}" y1="${y(gv)}" y2="${y(gv)}"/><text class="axis-text" x="${L - 5}" y="${y(gv) + 3}" text-anchor="end">${gv.toFixed(max < 5 ? 1 : 0)}</text>`;
+    for (const gv of [lo, (lo + max) / 2, max]) s += `<line class="grid-line" x1="${L}" x2="${W - R}" y1="${y(gv)}" y2="${y(gv)}"/><text class="axis-text" x="${L - 5}" y="${y(gv) + 3}" text-anchor="end">${gv.toFixed(max < 5 ? 1 : 0)}</text>`;
     values.forEach((v, i) => {
-      const x = L + i * bw + 1, h = Math.max(0, y(0) - y(v));
+      const x = L + i * bw + 1, h = Math.max(0, y(lo) - y(v)), w = Math.max(2, bw - 2);
+      const r = Math.min(4, w / 2, h);
       s += `<g class="bar" data-i="${i}"><rect x="${L + i * bw}" y="${T}" width="${bw}" height="${H - T - B}" fill="transparent"/>` +
-        (h > 0 ? `<path d="M${x},${y(0)}V${y(v) + Math.min(4, h)}q0,-4 4,-4h${bw - 10}q4,0 4,4V${y(0)}Z" fill="${color}"/>` : '') + '</g>';
-      if (i % 3 === 0) s += `<text class="axis-text" x="${L + i * bw + bw / 2}" y="${H - 4}" text-anchor="middle">${String(i).padStart(2, '0')}</text>`;
+        (h > 0 ? `<path d="M${x},${y(lo)}V${y(v) + r}q0,-${r} ${r},-${r}h${w - 2 * r}q${r},0 ${r},${r}V${y(lo)}Z" fill="${color}" opacity="${opts.muted && opts.muted[i] ? .45 : 1}"/>` : '') + '</g>';
+      if (i % every === 0) s += `<text class="axis-text" x="${L + i * bw + bw / 2}" y="${H - 4}" text-anchor="middle">${opts.labels ? esc(opts.labels[i]) : String(i).padStart(2, '0')}</text>`;
     });
+    if (opts.ref != null) s += `<line class="ref-line" x1="${L}" x2="${W - R}" y1="${y(opts.ref)}" y2="${y(opts.ref)}"/><text class="ref-text" x="${W - R - 2}" y="${y(opts.ref) - 4}" text-anchor="end">${esc(opts.refLabel || '')} ${opts.ref}</text>`;
     svg.innerHTML = s;
     const tip = svg.parentElement.querySelector('.chart-tip');
     svg.onmousemove = e => {
       const g = e.target.closest('.bar');
       if (!g) { tip.style.display = 'none'; return; }
       const i = +g.dataset.i;
-      svg.querySelectorAll('.bar path').forEach(p => p.setAttribute('opacity', p.parentElement === g ? 1 : .55));
-      tip.innerHTML = `<span class="muted">${String(i).padStart(2, '0')}:00–${String(i + 1).padStart(2, '0')}:00</span> · <b>${values[i].toFixed(digits)}</b> ${unit}`;
+      svg.querySelectorAll('.bar path').forEach(p => p.style.opacity = p.parentElement === g ? 1 : .5);
+      tip.innerHTML = `<span class="muted">${esc(opts.tip ? opts.tip(i) : String(i))}</span> · <b>${values[i].toFixed(digits)}</b> ${unit}`;
       tip.style.display = 'block';
       tip.style.left = clamp(L + i * bw, 0, W - tip.offsetWidth) + 'px';
     };
-    svg.onmouseleave = () => { tip.style.display = 'none'; svg.querySelectorAll('.bar path').forEach(p => p.setAttribute('opacity', 1)); };
+    svg.onmouseleave = () => { tip.style.display = 'none'; svg.querySelectorAll('.bar path').forEach(p => p.style.opacity = ''); };
+  }
+
+  // ------------------------------------------------------------------ alert center
+  const AC = { status: 'active', severity: '', kind: '' };
+  const KINDS = { HIGH_TEMP: 'High temperature', CO2: 'Air quality', DEVICE_FAULT: 'Device fault', ENERGY_WASTE: 'Energy waste', OVER_CAPACITY: 'Over capacity', ANOMALY: 'Anomaly' };
+
+  function renderAlertCenterShell(stage) {
+    stage.innerHTML = `<div class="alert-center">
+      <div class="ac-summary" id="acSummary"></div>
+      <div class="ac-toolbar">
+        <div class="seg small" id="acStatus">${[['active', 'Active'], ['resolved', 'Resolved'], ['all', 'All']].map(([k, l]) => `<button data-v="${k}" class="${AC.status === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+        <label>Severity <select id="acSev"><option value="">Any</option><option value="CRITICAL">Critical</option><option value="WARNING">Warning</option><option value="INFO">Info</option></select></label>
+        <label>Type <select id="acKind"><option value="">Any</option>${Object.entries(KINDS).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></label>
+        <span class="pill-note" style="margin-left:auto">Alerts are de-duplicated per room and rule, and clear with hysteresis</span>
+      </div>
+      <div class="ac-list" id="acList" aria-live="polite"></div>
+    </div>`;
+    $('#acSev').value = AC.severity;
+    $('#acKind').value = AC.kind;
+    $('#acStatus').addEventListener('click', e => {
+      const b = e.target.closest('button');
+      if (!b) return;
+      AC.status = b.dataset.v;
+      $$('#acStatus button').forEach(x => x.classList.toggle('on', x === b));
+      renderAlertCenter(true);
+    });
+    $('#acSev').onchange = e => { AC.severity = e.target.value; renderAlertCenter(true); };
+    $('#acKind').onchange = e => { AC.kind = e.target.value; renderAlertCenter(true); };
+    $('#acList').addEventListener('click', e => {
+      const ack = e.target.closest('[data-ack]'), rep = e.target.closest('[data-repair]'), room = e.target.closest('[data-goto]');
+      if (ack) act(api('POST', `/api/alerts/${ack.dataset.ack}/ack`).then(refreshAlerts));
+      else if (rep) act(api('POST', `/api/devices/${rep.dataset.repair}/repair`).then(() => { toast('Device repaired'); return refreshAlerts(); }));
+      else if (room) selectRoom(+room.dataset.goto);
+    });
+    S.ac = { all: null };
+    refreshAlerts();
+  }
+
+  /** The full alert history comes from /api/alerts; live snapshots keep active ones fresh in between. */
+  async function refreshAlerts() {
+    try {
+      const all = await api('GET', '/api/alerts');
+      if (S.ac) { S.ac.all = all; renderAlertCenter(true); }
+      await refresh();
+    } catch (e) { toast(e.message, true); }
+  }
+
+  function renderAlertCenter(force = false) {
+    if (!S.ac) return;
+    if (S.snap.tick % 5 === 0 && !force && !S.ac.loading) {
+      S.ac.loading = true;
+      api('GET', '/api/alerts').then(a => { if (S.ac) { S.ac.all = a; renderAlertCenter(true); } }).catch(() => {}).finally(() => { if (S.ac) S.ac.loading = false; });
+    }
+    const all = S.ac.all || S.snap.alerts;
+    const active = S.snap.alerts.filter(a => a.active);
+    const cnt = s => active.filter(a => a.severity === s).length;
+    setHtml($('#acSummary'), [['CRITICAL', 'Critical'], ['WARNING', 'Warnings'], ['INFO', 'Info']].map(([s, l]) =>
+      `<div class="ac-stat"><div class="v">${sevIcon(s)}${cnt(s)}</div><div class="l">${l} · active</div></div>`).join('') +
+      `<div class="ac-stat"><div class="v">${sevIcon('OK')}${all.filter(a => !a.active).length}</div><div class="l">Resolved · this session</div></div>`);
+    // Active state comes from the latest snapshot so the list never lags behind the KPIs.
+    const liveById = Object.fromEntries(S.snap.alerts.map(a => [a.id, a]));
+    let list = all.map(a => liveById[a.id] || a);
+    for (const a of S.snap.alerts) if (!list.some(x => x.id === a.id)) list.unshift(a);
+    if (AC.status === 'active') list = list.filter(a => a.active);
+    if (AC.status === 'resolved') list = list.filter(a => !a.active);
+    if (AC.severity) list = list.filter(a => a.severity === AC.severity);
+    if (AC.kind) list = list.filter(a => a.kind === AC.kind);
+    const rank = { CRITICAL: 0, WARNING: 1, INFO: 2 };
+    list.sort((a, b) => (b.active - a.active) || (rank[a.severity] - rank[b.severity]) || b.id - a.id);
+    if (!list.length) {
+      setHtml($('#acList'), `<div class="empty">${sevIcon('OK')} No ${AC.status === 'all' ? '' : AC.status} alerts match these filters.</div>`);
+      return;
+    }
+    setHtml($('#acList'), list.slice(0, 120).map(a => {
+      const r = a.roomId ? S.rooms[a.roomId] : null;
+      return `<div class="ac-item sev-${a.severity} ${a.active ? '' : 'resolved'}">
+        ${sevIcon(a.active ? a.severity : 'OK')}
+        <div>
+          <div class="a-title">${esc(a.title)} <span class="tag">${esc(a.kindLabel || KINDS[a.kind] || a.kind)}</span>${a.acknowledged && a.active ? '<span class="tag">Acknowledged</span>' : ''}</div>
+          <div class="a-msg">${esc(a.message)}</div>
+          <div class="a-meta">${sevName(a.severity)} · ${r ? `${esc(r.code)} ${esc(r.name)} · ${esc(r.floorName)} · ` : ''}raised ${a.raisedAt}${a.resolvedAt ? ' · resolved ' + a.resolvedAt : ' · still active'} (simulated time)</div>
+          ${a.rule ? `<details><summary>Why was this raised?</summary>${esc(a.rule)}</details>` : ''}
+        </div>
+        <div class="alert-actions">
+          ${r ? `<button class="btn" data-goto="${r.id}">View room</button>` : ''}
+          ${can.operate && a.active && !a.acknowledged ? `<button class="btn" data-ack="${a.id}">Acknowledge</button>` : ''}
+          ${can.operate && a.deviceId && a.active ? `<button class="btn primary" data-repair="${a.deviceId}">Repair</button>` : ''}
+        </div>
+      </div>`;
+    }).join(''));
+  }
+
+  // ------------------------------------------------------------------ scenarios
+  const DURATIONS = [[0, 'Until stopped'], [30, '30 min'], [60, '1 hour'], [90, '90 min'], [120, '2 hours'], [240, '4 hours']];
+
+  function renderScenarios(stage) {
+    const list = S.scenarios || [];
+    stage.innerHTML = `<div class="scenarios">
+      <p class="sc-intro">Each scenario changes the <b>inputs</b> of the simulation (weather, people, ventilation, equipment). The physics then
+        produces the consequences, so the effects show up in live readings, alerts, forecasts and the stored history. Scenarios are
+        deterministic: the same scenario always affects the same rooms. Only one runs at a time, and simulated time keeps running,
+        so use <b>fast-forward</b> to see effects quickly.</p>
+      ${!can.operate ? `<div class="readonly-note">${sevIcon('INFO')}<span>Viewers can see which scenario is running. Operators and admins can start and stop them.</span></div>` : ''}
+      <div class="sc-grid" id="scGrid">${list.map(s => `
+        <article class="sc-card ${s.baseline ? 'baseline' : ''}" data-sc="${s.id}">
+          <span class="cat">${esc(s.category)}</span>
+          <h3>${esc(s.title)}<span class="sc-status" data-st="${s.id}"></span></h3>
+          <p>${esc(s.description)}</p>
+          <ul>${s.expectedEffects.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
+          <div class="sc-foot">${s.baseline
+            ? `<span class="muted-small">Ends any scenario and restores normal operation</span>${can.operate ? `<button class="btn" data-start="${s.id}">Restore</button>` : ''}`
+            : `${can.operate ? `<label class="muted-small">Run for <select data-dur="${s.id}" aria-label="Duration for ${esc(s.title)}">${DURATIONS.map(([m, l]) => `<option value="${m}" ${m === s.defaultDurationMinutes ? 'selected' : ''}>${l}</option>`).join('')}</select></label>` : `<span class="muted-small">${s.defaultDurationMinutes ? s.defaultDurationMinutes + ' simulated min' : 'Runs until stopped'}</span>`}
+               ${can.operate ? `<button class="btn accent" data-start="${s.id}">Start</button>` : ''}`}</div>
+        </article>`).join('')}</div>
+      <div class="an-block"><div class="panel-title">Recent scenario runs</div><div class="incident-list" id="scRecent"><div class="empty">Loading…</div></div></div>
+    </div>`;
+    stage.querySelector('#scGrid').addEventListener('click', e => {
+      const b = e.target.closest('[data-start],[data-stop]');
+      if (!b) return;
+      if (b.dataset.stop) { act(api('POST', '/api/scenarios/stop').then(() => { toast('Returned to normal operation'); return afterScenarioChange(); })); return; }
+      const id = b.dataset.start, sel = stage.querySelector(`[data-dur="${id}"]`);
+      b.disabled = true;
+      act(api('POST', `/api/scenarios/${id}/start`, { durationMinutes: sel ? +sel.value : null })
+        .then(() => { toast(id === 'normal-day' ? 'Normal operation restored' : 'Scenario started'); return afterScenarioChange(); }))
+        .finally(() => { b.disabled = false; });
+    });
+    S.sc = { recentLoaded: false };
+    loadRecentRuns();
+    updateScenarios();
+  }
+
+  function afterScenarioChange() {
+    loadRecentRuns();
+    return refresh();
+  }
+
+  async function loadRecentRuns() {
+    try {
+      const st = await api('GET', '/api/scenarios/status');
+      const el = $('#scRecent');
+      if (!el) return;
+      el.innerHTML = st.recent.length ? st.recent.map(i => `<div class="incident"><span class="tag ${i.source === 'HISTORY' ? 'sim' : 'fc'}">${i.source === 'HISTORY' ? 'Generated history' : 'Live run'}</span><span><b>${esc(i.title)}</b></span><span class="muted-small">${esc(i.startedAt)} → ${i.endedAt ? esc(i.endedAt) : 'running'}</span></div>`).join('')
+        : `<div class="empty">No scenarios have run yet.</div>`;
+    } catch (e) { /* the grid still works */ }
+  }
+
+  function updateScenarios() {
+    if (!S.sc) return;
+    const cur = S.snap.scenario;
+    for (const card of $$('.sc-card')) {
+      const id = card.dataset.sc, on = cur && cur.id === id;
+      card.classList.toggle('active', !!on);
+      const st = card.querySelector(`[data-st="${id}"]`);
+      const base = card.classList.contains('baseline');
+      st.textContent = on ? (cur.remainingMinutes != null ? `Running · ${cur.remainingMinutes} min left` : 'Running') : base && !cur ? 'Active' : '';
+      if (base) card.classList.toggle('active', !cur);
+      const foot = card.querySelector('.sc-foot');
+      const btn = foot.querySelector('[data-start],[data-stop]');
+      if (!btn || base) continue;
+      if (on && !btn.dataset.stop) { btn.outerHTML = `<button class="btn primary" data-stop="1">Stop</button>`; }
+      else if (!on && btn.dataset.stop) { btn.outerHTML = `<button class="btn accent" data-start="${id}">Start</button>`; }
+    }
+    if (cur && !S.sc.lastId) loadRecentRuns();
+    if (!cur && S.sc.lastId) loadRecentRuns();
+    S.sc.lastId = cur ? cur.id : null;
   }
 
   // ------------------------------------------------------------------ assistant
   function bindAssistant() {
     const box = $('#assistant'), log = $('#asLog'), form = $('#asForm'), input = $('#asInput');
-    $('#asOpen').onclick = () => { box.classList.toggle('open'); if (box.classList.contains('open')) input.focus(); };
-    $('#asClose').onclick = () => box.classList.remove('open');
+    $('#asOpen').onclick = () => {
+      box.classList.toggle('open');
+      $('#asOpen').setAttribute('aria-expanded', box.classList.contains('open'));
+      if (box.classList.contains('open')) input.focus();
+    };
+    $('#asClose').onclick = () => { box.classList.remove('open'); $('#asOpen').setAttribute('aria-expanded', 'false'); $('#asOpen').focus(); };
     const say = (who, html) => {
       log.insertAdjacentHTML('beforeend', `<div class="msg ${who}">${html}</div>`);
       log.scrollTop = log.scrollHeight;
@@ -1025,7 +1326,7 @@
         say('bot', `Sorry, something went wrong: ${esc(e.message)}`);
       }
     }
-    say('bot', `<div class="as-text">Hi! I'm the Twin Assistant. Ask me about conditions, alerts, energy or forecasts. My answers come from the twin's own data. I'm rule-based, so no external AI is involved.</div>${chips(['Give me a building summary', 'Which rooms need attention?', 'Where can we save energy?', 'What will power demand look like?', 'Which classrooms are free right now?'])}`);
+    say('bot', `<div class="as-text">Hi! I'm the Twin Assistant. Ask me about conditions, alerts, energy, scenarios or forecasts. My answers are computed from the twin's own simulated data. I'm rule-based, so no external AI is involved.</div>${chips(['Give me a building summary', 'Which rooms need attention?', 'Where can we save energy?', 'Is a scenario running?', 'What will power demand look like?', 'Is this real sensor data?'])}`);
     log.addEventListener('click', e => {
       const c = e.target.closest('.chip');
       if (!c) return;
@@ -1070,8 +1371,18 @@
     $('#speedSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (b) sim({ speed: +b.dataset.speed, paused: false }); });
     $('#pauseBtn').onclick = () => sim({ paused: !S.snap.settings.paused });
     $('#smartToggle').onchange = e => sim({ smartMode: e.target.checked });
-    $('#heatToggle').onchange = e => sim({ heatwave: e.target.checked });
-    $('#evacToggle').onchange = e => sim({ evacuation: e.target.checked });
+    $('#ffBtn').onclick = () => {
+      $('#ffBtn').disabled = true;
+      act(api('POST', '/api/sim/advance?minutes=30').then(s => { toast('Fast-forwarded 30 simulated minutes'); s.tick = S.lastTick; applySnapshot(s); }))
+        .finally(() => { $('#ffBtn').disabled = !can.operate; });
+    };
+    $('#bellBtn').onclick = () => setView('alerts');
+    $('#scenarioBanner').addEventListener('click', e => {
+      const b = e.target.closest('[data-sb]');
+      if (!b) return;
+      if (b.dataset.sb === 'view') setView('scenarios');
+      else act(api('POST', '/api/scenarios/stop').then(() => { toast('Returned to normal operation'); return afterScenarioChange(); }));
+    });
     $('#alertFilter').addEventListener('click', e => {
       const b = e.target.closest('button');
       if (!b) return;
@@ -1089,7 +1400,7 @@
     document.addEventListener('keydown', e => {
       if (e.key === 'Escape' && S.selected) clearSelection();
     });
-    window.addEventListener('resize', () => { updateInspector(); updateOverview(); });
+    window.addEventListener('resize', () => { updateInspector(); updateOverview(); fitStack(); });
     // Initial paint with the boot snapshot.
     renderHeader(); renderKpis(); renderAlerts(); renderLog();
   }

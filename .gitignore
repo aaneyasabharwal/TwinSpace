@@ -34,3 +34,8 @@ build/
 
 ### Local tooling ###
 .claude/
+
+### Local data ###
+/data/
+*.mv.db
+*.trace.db

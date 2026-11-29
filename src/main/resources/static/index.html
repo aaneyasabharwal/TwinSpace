@@ -3,8 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>TwinSpace · Digital Twin</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232a78d6'/%3E%3Cpath d='M9 22V12l7-4 7 4v10' fill='none' stroke='white' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <title>TwinSpace · Simulated Digital Twin</title>
+  <meta name="description" content="TwinSpace: an interactive digital twin of a fictional academic building, driven by simulated sensor data.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231d2940'/%3E%3Cpath d='M9 22V12l7-4 7 4v10' fill='none' stroke='white' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
@@ -26,134 +27,176 @@
     <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/></symbol>
     <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 3L2 20h20L12 3zM12 10v4.5M12 17.5h.01"/></symbol>
     <symbol id="i-crit" viewBox="0 0 24 24"><path d="M8 2h8l6 6v8l-6 6H8l-6-6V8z"/><path d="M12 7v6M12 16.5h.01"/></symbol>
+    <!-- navigation -->
+    <symbol id="n-overview" viewBox="0 0 24 24"><path d="M4 20V9l8-5 8 5v11M9 20v-6h6v6"/></symbol>
+    <symbol id="n-floor" viewBox="0 0 24 24"><path d="M3 8l9-4 9 4-9 4zM3 12l9 4 9-4M3 16l9 4 9-4"/></symbol>
+    <symbol id="n-analytics" viewBox="0 0 24 24"><path d="M4 20h16M7 16v-5M12 16V7M17 16v-8"/></symbol>
+    <symbol id="n-alerts" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0"/></symbol>
+    <symbol id="n-scenarios" viewBox="0 0 24 24"><path d="M4 6h10M4 12h6M4 18h12M17 4v4M13 10v4M19 16v4"/></symbol>
+    <symbol id="n-manage" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></symbol>
+    <symbol id="n-ff" viewBox="0 0 24 24"><path d="M4 6l8 6-8 6zM12 6l8 6-8 6z"/></symbol>
+    <symbol id="n-flask" viewBox="0 0 24 24"><path d="M9 3h6M10 3v6L5 19a1.5 1.5 0 0 0 1.3 2h11.4a1.5 1.5 0 0 0 1.3-2L14 9V3"/></symbol>
   </defs>
 </svg>
 
-<header class="topbar">
-  <div class="brand">
-    <div class="logo" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M8 24V12l8-5 8 5v12M12 24v-7h8v7"/></svg></div>
-    <div>
-      <div class="brand-name">TwinSpace</div>
-      <div class="brand-sub" id="buildingName">Loading digital twin…</div>
-    </div>
-  </div>
-
-  <div class="clock" title="Simulated clock">
-    <div class="clock-time" id="simTime">--:--</div>
-    <div class="clock-meta"><span id="simDate">—</span> · Outdoor <span id="outdoor">—</span></div>
-  </div>
-
-  <div class="controls">
-    <div class="ctl-group" role="group" aria-label="Simulation speed">
-      <button class="icon-btn" id="pauseBtn" title="Pause / resume simulation" aria-label="Pause simulation">
-        <svg viewBox="0 0 24 24" id="pauseIcon"><path d="M8 5v14M16 5v14"/></svg>
-      </button>
-      <div class="seg" id="speedSeg">
-        <button data-speed="1">1×</button><button data-speed="2">2×</button><button data-speed="5">5×</button><button data-speed="10">10×</button>
-      </div>
-    </div>
-    <div class="ctl-group toggles">
-      <label class="toggle" title="Automatically switch off devices in rooms empty for 15+ minutes">
-        <input type="checkbox" id="smartToggle"><span class="track"></span><span>Smart energy</span>
-      </label>
-      <label class="toggle" title="Raise outdoor temperature by 7 °C">
-        <input type="checkbox" id="heatToggle"><span class="track"></span><span>Heatwave</span>
-      </label>
-      <label class="toggle" title="Everyone leaves the building">
-        <input type="checkbox" id="evacToggle"><span class="track"></span><span>Evacuation drill</span>
-      </label>
-    </div>
-    <div class="conn" id="conn"><span class="dot"></span><span id="connText">Connecting</span></div>
-    <div class="user-chip" id="userChip" hidden>
-      <div class="avatar" id="userAvatar" aria-hidden="true"></div>
-      <div class="user-text"><b id="userName"></b><span class="role-badge" id="userRole"></span></div>
-      <button class="btn" id="logoutBtn">Sign out</button>
-    </div>
-  </div>
-</header>
-
 <div class="login" id="login" hidden>
-  <div class="login-card">
+  <div class="login-art">
     <div class="brand">
       <div class="logo" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M8 24V12l8-5 8 5v12M12 24v-7h8v7"/></svg></div>
-      <div><div class="brand-name">TwinSpace</div><div class="brand-sub">Interactive digital twin for smart building monitoring</div></div>
+      <div><div class="brand-name">TwinSpace</div></div>
     </div>
-    <form id="loginForm" class="login-form">
-      <label>Username<input id="loginUser" name="username" autocomplete="username" required></label>
-      <label>Password<input id="loginPass" name="password" type="password" autocomplete="current-password" required></label>
-      <div class="login-error" id="loginError" role="alert"></div>
-      <button class="btn primary big" type="submit" id="loginBtn">Sign in</button>
-    </form>
-    <div class="demo" id="demoAccounts" hidden>
-      <div class="panel-title">Demo accounts · click to fill in</div>
-      <div class="demo-list">
-        <button type="button" data-user="admin" data-pass="admin123"><b>Admin</b><span>Manage the building, rooms, devices and users</span><code>admin / admin123</code></button>
-        <button type="button" data-user="operator" data-pass="operator123"><b>Operator</b><span>Monitor conditions and respond to alerts</span><code>operator / operator123</code></button>
-        <button type="button" data-user="viewer" data-pass="viewer123"><b>Viewer</b><span>View the dashboard and analytics</span><code>viewer / viewer123</code></button>
+    <div>
+      <span class="sim-badge">Simulated digital twin</span>
+      <h1>Monitor, analyse and simulate a smart academic building.</h1>
+      <p>Explore a fictional, Thapar-inspired academic block floor by floor: live conditions, equipment, alerts, 30 days of
+        analytics, forecasts and what-if scenarios. Every reading is generated by a seeded simulation, not by real sensors.</p>
+    </div>
+    <svg class="iso" viewBox="0 0 520 320" aria-hidden="true">
+      <g fill="none" stroke="#4d6189" stroke-width="1.4">
+        <path d="M60 220l200 90 200-90-200-90z" fill="#26344f"/><path d="M60 160l200 90 200-90-200-90z" fill="#2b3b5a"/>
+        <path d="M60 100l200 90 200-90-200-90z" fill="#31446a"/>
+        <path d="M60 100v120M460 100v120M260 190v120" stroke="#5a6f99"/>
+        <path d="M130 130l60 27M220 170l60 -27M330 140l60 -27M150 170l60 27" stroke="#7fb0f0" opacity=".7"/>
+      </g>
+    </svg>
+    <div class="brand-sub">University Java project · Spring Boot · synthetic data only</div>
+  </div>
+  <div class="login-pane">
+    <div class="login-card">
+      <div class="brand login-mobile-brand"><div class="logo" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M8 24V12l8-5 8 5v12M12 24v-7h8v7"/></svg></div><div><div class="brand-name">TwinSpace</div><div class="sim-badge">Simulated digital twin</div></div></div>
+      <h2>Sign in</h2>
+      <p class="sub">Use your TwinSpace account.</p>
+      <form id="loginForm" class="login-form">
+        <label>Username<input id="loginUser" name="username" autocomplete="username" required></label>
+        <label>Password<input id="loginPass" name="password" type="password" autocomplete="current-password" required></label>
+        <div class="login-error" id="loginError" role="alert"></div>
+        <button class="btn primary big" type="submit" id="loginBtn">Sign in</button>
+      </form>
+      <div class="demo" id="demoAccounts" hidden>
+        <div class="panel-title">Demo accounts · click to fill in</div>
+        <div class="demo-list">
+          <button type="button" data-user="admin" data-pass="admin123"><b>Admin</b><span>Manage the building, rooms, devices and users</span><code>admin / admin123</code></button>
+          <button type="button" data-user="operator" data-pass="operator123"><b>Operator</b><span>Monitor conditions, respond to alerts, run scenarios</span><code>operator / operator123</code></button>
+          <button type="button" data-user="viewer" data-pass="viewer123"><b>Viewer</b><span>View the dashboard and analytics</span><code>viewer / viewer123</code></button>
+        </div>
+        <p class="demo-warn">Demo credentials for evaluation only. Disable them with <code>twinspace.demo-users=false</code>.</p>
       </div>
     </div>
   </div>
 </div>
 
-<section class="kpis" id="kpis" aria-label="Building summary">
-  <div class="kpi"><div class="kpi-label">Power now</div><div class="kpi-value"><span id="kPower">—</span><small>kW</small></div><svg class="kpi-spark" id="kPowerSpark" preserveAspectRatio="none"></svg></div>
-  <div class="kpi"><div class="kpi-label">Energy today</div><div class="kpi-value"><span id="kEnergy">—</span><small>kWh</small></div><div class="kpi-sub" id="kCost">—</div></div>
-  <div class="kpi"><div class="kpi-label">Occupancy</div><div class="kpi-value"><span id="kOcc">—</span><small id="kCap"></small></div><div class="meter"><span id="kOccBar"></span></div></div>
-  <div class="kpi"><div class="kpi-label">Avg. indoor temp</div><div class="kpi-value"><span id="kTemp">—</span><small>°C</small></div><div class="kpi-sub" id="kTempSub">—</div></div>
-  <div class="kpi"><div class="kpi-label">Avg. CO₂</div><div class="kpi-value"><span id="kCo2">—</span><small>ppm</small></div><div class="kpi-sub" id="kCo2Sub">—</div></div>
-  <div class="kpi"><div class="kpi-label">Devices</div><div class="kpi-value"><span id="kDevOn">—</span><small id="kDevTotal"></small></div><div class="kpi-sub" id="kDevFault">—</div></div>
-  <div class="kpi kpi-alert" id="kAlertTile"><div class="kpi-label">Active alerts</div><div class="kpi-value"><span id="kAlerts">—</span></div><div class="kpi-sub" id="kAlertSub">—</div></div>
-</section>
-
-<main class="layout">
-  <aside class="panel nav">
-    <div class="panel-title">Views</div>
+<div class="shell">
+  <aside class="sidebar" aria-label="Main navigation">
+    <div class="brand">
+      <div class="logo" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M8 24V12l8-5 8 5v12M12 24v-7h8v7"/></svg></div>
+      <div>
+        <div class="brand-name">TwinSpace</div>
+        <div class="brand-sub" id="buildingName">Loading digital twin…</div>
+      </div>
+    </div>
     <nav id="viewNav" class="view-nav"></nav>
-
-    <div class="panel-title">Colour rooms by</div>
-    <div class="metric-list" id="metricList" role="radiogroup"></div>
-
-    <div class="legend" id="legend"></div>
+    <div class="sim-note">
+      <b>SIMULATED DIGITAL TWIN</b>
+      Fictional demo building. Readings, history and scenarios come from a seeded simulation (seed <span id="seedNote">—</span>), not real sensors.
+    </div>
   </aside>
 
-  <section class="center">
-    <div class="panel stage-panel">
-      <div class="stage-head">
-        <div>
-          <h1 id="stageTitle">Building</h1>
-          <div class="stage-sub" id="stageSub"></div>
+  <div class="main">
+    <header class="topbar">
+      <div class="page-id">
+        <span class="crumb" id="crumb">TwinSpace</span>
+        <h1 id="pageTitle">Overview</h1>
+      </div>
+      <span class="sim-badge" title="All readings are generated by the simulation">Simulated data</span>
+
+      <div class="clock" title="Simulated clock">
+        <div class="clock-time" id="simTime">--:--</div>
+        <div class="clock-meta"><span id="simDate">—</span><br>Outdoor <span id="outdoor">—</span></div>
+      </div>
+
+      <div class="controls">
+        <div class="ctl-group" role="group" aria-label="Simulation speed">
+          <button class="icon-btn" id="pauseBtn" title="Pause / resume simulation" aria-label="Pause simulation">
+            <svg viewBox="0 0 24 24" id="pauseIcon"><path d="M8 5v14M16 5v14"/></svg>
+          </button>
+          <div class="seg" id="speedSeg" aria-label="Simulated minutes per second">
+            <button data-speed="1">1×</button><button data-speed="2">2×</button><button data-speed="5">5×</button><button data-speed="10">10×</button>
+          </div>
+          <button class="icon-btn" id="ffBtn" title="Fast-forward 30 simulated minutes" aria-label="Fast-forward 30 simulated minutes"><svg><use href="#n-ff"/></svg></button>
         </div>
-        <div class="stage-hint" id="stageHint">Click a floor to open it · click a room to inspect</div>
-      </div>
-      <div class="stage" id="stage"></div>
-      <div class="tooltip" id="tooltip" role="tooltip"></div>
-    </div>
-
-    <div class="bottom">
-      <div class="panel">
-        <div class="panel-head">
-          <div class="panel-title">Alerts</div>
-          <div class="seg small" id="alertFilter"><button data-f="active" class="on">Active</button><button data-f="all">Recent</button></div>
+        <label class="toggle" title="Automatically switch off devices in rooms empty for 15+ minutes">
+          <input type="checkbox" id="smartToggle"><span class="track"></span><span>Smart energy</span>
+        </label>
+        <div class="conn" id="conn" role="status"><span class="dot"></span><span id="connText">Connecting</span></div>
+        <button class="icon-btn" id="bellBtn" title="Alert center" aria-label="Open the alert center"><svg><use href="#n-alerts"/></svg><span class="dot-count" id="bellCount" hidden></span></button>
+        <div class="user-chip" id="userChip" hidden>
+          <div class="avatar" id="userAvatar" aria-hidden="true"></div>
+          <div class="user-text"><b id="userName"></b><span class="role-badge" id="userRole"></span></div>
+          <button class="btn" id="logoutBtn">Sign out</button>
         </div>
-        <ul class="alert-list" id="alertList"></ul>
       </div>
-      <div class="panel">
-        <div class="panel-head"><div class="panel-title">Activity log</div></div>
-        <ul class="log-list" id="logList"></ul>
-      </div>
-    </div>
-  </section>
+    </header>
 
-  <aside class="panel inspector" id="inspector"></aside>
-</main>
+    <div class="scenario-banner" id="scenarioBanner" role="status" hidden></div>
 
-<button class="as-fab" id="asOpen" aria-label="Open Twin Assistant">
+    <section class="kpis" id="kpis" aria-label="Building summary">
+      <div class="kpi"><div class="kpi-label">Power now</div><div class="kpi-value"><span id="kPower">—</span><small>kW</small></div><svg class="kpi-spark" id="kPowerSpark" preserveAspectRatio="none" aria-hidden="true"></svg></div>
+      <div class="kpi"><div class="kpi-label">Energy today</div><div class="kpi-value"><span id="kEnergy">—</span><small>kWh</small></div><div class="kpi-sub" id="kCost">—</div></div>
+      <div class="kpi"><div class="kpi-label">Occupancy</div><div class="kpi-value"><span id="kOcc">—</span><small id="kCap"></small></div><div class="meter"><span id="kOccBar"></span></div></div>
+      <div class="kpi"><div class="kpi-label">Avg. indoor temp</div><div class="kpi-value"><span id="kTemp">—</span><small>°C</small></div><div class="kpi-sub" id="kTempSub">—</div></div>
+      <div class="kpi"><div class="kpi-label">Avg. CO₂</div><div class="kpi-value"><span id="kCo2">—</span><small>ppm</small></div><div class="kpi-sub" id="kCo2Sub">—</div></div>
+      <div class="kpi"><div class="kpi-label">Rooms · devices on</div><div class="kpi-value"><span id="kDevOn">—</span><small id="kDevTotal"></small></div><div class="kpi-sub" id="kDevFault">—</div></div>
+      <div class="kpi kpi-alert" id="kAlertTile"><div class="kpi-label">Active alerts</div><div class="kpi-value"><span id="kAlerts">—</span></div><div class="kpi-sub" id="kAlertSub">—</div></div>
+    </section>
+
+    <main class="layout" id="layout">
+      <section class="center">
+        <div class="panel stage-panel">
+          <div class="stage-head">
+            <div>
+              <h2 id="stageTitle">Building</h2>
+              <div class="stage-sub" id="stageSub"></div>
+            </div>
+            <div class="stage-tools" id="stageTools">
+              <span class="lbl" id="metricLabel">Colour rooms by</span>
+              <div class="seg small" id="metricList" role="radiogroup" aria-labelledby="metricLabel"></div>
+            </div>
+          </div>
+          <div class="stage" id="stage"><div class="loading"><div class="spinner"></div>Loading the digital twin…</div></div>
+          <div class="stage-foot">
+            <div class="legend" id="legend"></div>
+            <div class="stage-hint" id="stageHint"></div>
+          </div>
+          <div class="tooltip" id="tooltip" role="tooltip"></div>
+        </div>
+
+        <div class="bottom">
+          <div class="panel">
+            <div class="panel-head">
+              <div class="panel-title">Alerts</div>
+              <div class="seg small" id="alertFilter"><button data-f="active" class="on">Active</button><button data-f="all">Recent</button></div>
+            </div>
+            <ul class="alert-list" id="alertList" aria-live="polite"></ul>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><div class="panel-title">Activity log</div><span class="pill-note">simulated time</span></div>
+            <ul class="log-list" id="logList"></ul>
+          </div>
+        </div>
+      </section>
+
+      <aside class="panel inspector" id="inspector" aria-label="Details"></aside>
+    </main>
+  </div>
+</div>
+
+<button class="as-fab" id="asOpen" aria-label="Open Twin Assistant" aria-controls="assistant" aria-expanded="false">
   <svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/><path d="M8.5 10.5h.01M12 10.5h.01M15.5 10.5h.01"/></svg>
   <span>Ask TwinSpace</span>
 </button>
 <section class="assistant" id="assistant" aria-label="Twin Assistant">
   <div class="as-head">
-    <div><b>Twin Assistant</b><small>Rule-based · answers from live, historical &amp; forecast data</small></div>
+    <div><b>Twin Assistant</b><small>Rule-based (no external AI) · answers from live, historical &amp; forecast simulation data</small></div>
     <button class="close-btn" id="asClose" aria-label="Close assistant">×</button>
   </div>
   <div class="as-log" id="asLog" aria-live="polite"></div>
@@ -163,7 +206,7 @@
   </form>
 </section>
 
-<div class="toast" id="toast" role="status"></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script src="js/admin.js"></script>
 <script src="js/app.js"></script>
 </body>
