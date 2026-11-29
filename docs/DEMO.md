@@ -22,13 +22,13 @@
 | **1:00** | Hover a slab, then click **First Floor** | "Each floor is a 2D plan drawn to scale from the building configuration file. Rooms are coloured by temperature; the dots are people and the circles are devices." Switch *Colour rooms by* → **CO₂**, then **Occupancy**. |
 | **1:30** | Click **Computer Lab A** | "The inspector shows the room's type, capacity, area and its six simulated sensors, then live readings, devices, alerts, a 60-minute forecast and trend charts." |
 | **2:00** | Toggle **Ceiling lights** off and on; click ⏩ **fast-forward** | "Device control changes the physics. With the lights off, light level and power drop immediately; switching an AC changes temperature and power. Fast-forward jumps 30 simulated minutes." |
-| **2:30** | **Scenarios** → **Equipment fault** → **Start** → ⏩ twice | "Scenarios change the simulation's inputs. Here both ACs in Lecture Theatre LT-1 fail during a 100-student lecture." The purple banner appears. "The ACs show as faulty, and the room heats past 29 °C, then 32 °C." |
+| **2:30** | **Scenarios** → **Equipment fault** → **Start** → ⏩ twice | "Scenarios change the simulation's inputs. Here all three ACs in Lecture Theatre LT-1 fail during a 100-student lecture." The purple banner appears. "The ACs show as faulty, and the room heats past 29 °C, then 32 °C." |
 | **3:15** | Bell icon → **Alert center** | "Alerts are rule-based and explainable." Open **Why was this raised?** "They're de-duplicated per room and rule, and clear with hysteresis. There's also a statistical anomaly detector that flags readings changing much faster than the room's normal pattern." Click **Repair** on a device-fault alert, then **Return to normal** in the banner. |
 | **4:00** | **Analytics** → **30 days** | "Analytics are SQL aggregates over 30 days of stored, simulated readings, about 65,000 rows. Weekdays use about twice the energy of weekends; peak demand is around midday. The history contains six deliberate incidents, listed at the bottom, which explain the spikes." Click a room in **Rooms compared**. |
 | **4:45** | **Scenarios** → **Ventilation failure** → **Start** → ⏩ twice → **First Floor** → **Computer Lab A** | "Ventilation is cut to 15%, and CO₂ climbs past 1000 ppm. That's the mass-balance model reacting, not a label." |
 | **5:15** | **Ask TwinSpace** → *Is this real sensor data?* → *Is a scenario running?* → *Which rooms need attention?* | "The assistant is rule-based, with no external AI. Its answers are computed from the twin's live, historical and forecast data." |
 | **5:45** | (Optional) In a terminal: stop the app with Ctrl+C, start it again, sign in | "Data persists in the database. After a restart the clock resumes where it stopped, and nothing is reseeded or duplicated." |
-| **6:00** | | Wrap up: "Spring Boot, layered architecture, a seeded deterministic simulation, eight polymorphic scenarios, 88 automated tests." |
+| **6:00** | | Wrap up: "Spring Boot, layered architecture, a seeded deterministic simulation, eight polymorphic scenarios, 89 automated tests." |
 
 ### If something goes wrong
 

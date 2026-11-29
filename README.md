@@ -7,7 +7,7 @@ TwinSpace is a virtual copy of an academic building. It lets you watch the build
 > [!IMPORTANT]
 > **All data in TwinSpace is SIMULATED.** The building is a fictional, Thapar-inspired academic block. Its layout, room counts, capacities, equipment and timetable are illustrative demo values, **not** real TIET infrastructure or measurements. Every reading comes from a seeded simulation model, and the UI labels it as simulated.
 
-![Java 21](https://img.shields.io/badge/Java-21-1d2940) ![Spring Boot 4](https://img.shields.io/badge/Spring%20Boot-4.2-2f8a4c) ![Tests](https://img.shields.io/badge/tests-88%20passing-2f8a4c) ![Data](https://img.shields.io/badge/data-simulated-6250d6)
+![Java 21](https://img.shields.io/badge/Java-21-1d2940) ![Spring Boot 4](https://img.shields.io/badge/Spring%20Boot-4.2-2f8a4c) ![Tests](https://img.shields.io/badge/tests-89%20passing-2f8a4c) ![Data](https://img.shields.io/badge/data-simulated-6250d6)
 
 | Building overview | Floor plan + room inspector during a scenario |
 |---|---|
@@ -135,7 +135,7 @@ Full model: [docs/SIMULATION.md](docs/SIMULATION.md).
 | **High occupancy event** | Seminar Hall at 115% and LT-1 at 110% capacity; Lab A and the library are full. Over-capacity and CO₂ alerts. | 90 min |
 | **Heatwave** | Outdoor temperature +7 °C. Rooms warm up, AC load rises. | 4 h |
 | **Ventilation failure** | Fresh air in Lab A and Classroom 104 drops to 15% while both are busy. CO₂ passes 1000 ppm. | 2 h |
-| **Equipment fault** | Both ACs in LT-1 fail during a 100-student lecture. Device-fault, high-temperature and anomaly alerts. | 2 h |
+| **Equipment fault** | All three ACs in LT-1 fail during a 100-student lecture. Device-fault, high-temperature and anomaly alerts. | 2 h |
 | **Empty room energy waste** | Lab B is empty with everything on and smart mode paused. Energy-waste alert after 30 min. | 90 min |
 | **Energy saving mode** | Smart shut-off on and setpoints at 25.5 °C (except the server room). | until stopped |
 | **Emergency drill** | Everyone evacuates; occupancy and CO₂ fall; people return afterwards. | 30 min |
@@ -166,7 +166,7 @@ cd TwinSpace
 .\mvnw spring-boot:run
 ```
 
-Open <http://localhost:8080> and sign in with a [demo account](#demo-accounts). The first start generates 30 days of history (about 15 s); later starts reuse it.
+Open <http://localhost:8080> and sign in with a [demo account](#demo-accounts). The first start generates 30 days of history (about 20–30 s including JVM start-up); later starts reuse it.
 
 Other ways to run it:
 
@@ -228,7 +228,7 @@ All endpoints are under `/api`. Reads need any signed-in user, changes need **Op
 .\mvnw test
 ```
 
-**88 tests**: unit tests for the physics, occupancy model, anomaly detector, forecasting, alert lifecycle, analytics arithmetic, building configuration and every scenario (against a fake `ScenarioContext`); a determinism test that runs the real engine on mocked repositories twice; and MockMvc integration tests covering security, seeding, analytics, forecasts, device control, every scenario's effect on readings and alerts, validation and the assistant. Details: [docs/TESTING.md](docs/TESTING.md).
+**89 tests**: unit tests for the physics, occupancy model, anomaly detector, forecasting, alert lifecycle, analytics arithmetic, building configuration and every scenario (against a fake `ScenarioContext`); a determinism test that runs the real engine on mocked repositories twice; and MockMvc integration tests covering security, seeding, analytics, forecasts, device control, every scenario's effect on readings and alerts, validation and the assistant. Details: [docs/TESTING.md](docs/TESTING.md).
 
 ## Demo accounts
 
@@ -250,6 +250,7 @@ Passwords are stored as BCrypt hashes. A 6-minute evaluation script is in [docs/
 * The assistant matches keywords; it does not understand free-form language.
 * One building per installation; the simulation runs in a single process (no clustering).
 * Sessions are in memory, so restarting the server signs everyone out.
+* A scenario running when the server stops is not resumed: its run is closed on the next start, but any devices it broke stay faulty and any setpoints it changed (energy saving) stay changed. Stop scenarios before shutting down, or use *Normal academic day* (repairs faults) and the setpoint control afterwards.
 * This is an academic demonstration project and is **not** hardened for production (no rate limiting, HTTPS setup or audit log).
 
 ## Future improvements

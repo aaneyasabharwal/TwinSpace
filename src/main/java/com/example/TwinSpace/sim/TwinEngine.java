@@ -143,6 +143,11 @@ public class TwinEngine {
         backfilling = true;
         if (latest.isPresent()) {
             simTime = latest.get().simTime.plusMinutes(SAMPLE_MINUTES);
+            // A scenario running when the app stopped cannot be resumed (its undo state was in memory):
+            // close its run so it is not shown as running forever.
+            List<ScenarioRun> open = runRepo.findByEndedAtIsNull();
+            open.forEach(r -> r.endedAt = latest.get().simTime);
+            runRepo.saveAll(open);
             outdoorTemp = EnvironmentModel.outdoorTemperature(simTime, 0);
             for (Room r : rooms.values()) {
                 RoomTelemetry t = newTelemetry(r);
@@ -170,6 +175,11 @@ public class TwinEngine {
         alerts.forgetResolved();
         log("info", String.format("Digital twin online (SIMULATED data, seed %d): %d rooms, %d devices, %d stored readings",
                 props.seed(), rooms.size(), devices.size(), readingRepo.count()));
+        if (latest.isPresent()) {
+            long faulty = devices.values().stream().filter(d -> d.status == DeviceStatus.FAULT).count();
+            if (faulty > 0) log("warn", faulty + " device" + (faulty > 1 ? "s were" : " was")
+                    + " still faulty when TwinSpace last stopped. Repair them, or start \"Normal academic day\"");
+        }
         ready = true;
         readyLatch.countDown();
     }
@@ -651,7 +661,12 @@ public class TwinEngine {
         @Override
         public void setOccupancyOverride(Room room, Integer people) {
             RoomTelemetry t = telemetry.get(room.id);
-            if (t != null) t.occupancyOverride = people == null ? null : Math.max(0, people);
+            if (t == null) return;
+            t.occupancyOverride = people == null ? null : Math.max(0, people);
+            // A scenario that empties a room means "nobody is there now". Emptying it at once (rather than
+            // letting people drift out) also stops the last-person-out behaviour from switching off devices
+            // the scenario has just switched on.
+            if (people != null && people == 0) t.occupancy = 0;
         }
 
         @Override

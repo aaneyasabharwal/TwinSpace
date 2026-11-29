@@ -251,6 +251,21 @@ class TwinApiIntegrationTest {
     }
 
     @Test
+    void emptyRoomWasteWorksEvenWhenTheLabIsBusyAtTheStart() throws Exception {
+        // Regression: people leaving gradually used to trigger "last person out" and switch everything off.
+        Room lab = room("102");
+        mvc.perform(put("/api/rooms/" + lab.id + "/occupancy").with(OPERATOR).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"value\":40}")).andExpect(status().isOk());
+        advance(15);
+        assertTrue(live("102").occupancy() > 20, "lab is busy before the scenario starts");
+        start("empty-room-waste");
+        advance(45);
+        assertEquals(0, live("102").occupancy());
+        assertTrue(live("102").power() > 1000, "devices stay on in the empty lab, was " + live("102").power() + " W");
+        assertFalse(activeAlerts("ENERGY_WASTE", "102").isEmpty());
+    }
+
+    @Test
     void highOccupancyRaisesOverCapacityAlerts() throws Exception {
         start("high-occupancy");
         advance(30);

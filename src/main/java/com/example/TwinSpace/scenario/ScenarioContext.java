@@ -38,7 +38,7 @@ public interface ScenarioContext {
 
     void setSmartMode(boolean on);
 
-    /** Forces a head-count in a room; {@code null} returns the room to its timetable. */
+    /** Forces a head-count in a room; {@code null} returns the room to its timetable, 0 empties it at once. */
     void setOccupancyOverride(Room room, Integer people);
 
     /** Fresh-air factor for a room: 1 is normal, 0.15 is a failed air-handling unit. */

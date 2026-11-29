@@ -23,7 +23,7 @@ cd TwinSpace
 .\mvnw spring-boot:run
 ```
 
-* The first start creates `./data/twinspace.mv.db`, seeds the building and the demo users, and generates 30 days of simulated history. This takes about 15–20 seconds; requests wait until it finishes.
+* The first start creates `./data/twinspace.mv.db`, seeds the building and the demo users, and generates 30 days of simulated history. This takes about 20–30 seconds including JVM start-up; requests wait until it finishes.
 * Open <http://localhost:8080> and sign in (`operator` / `operator123`, see the README).
 * Later starts reuse the database and resume the simulated clock.
 

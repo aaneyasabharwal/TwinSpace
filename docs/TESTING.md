@@ -4,7 +4,7 @@
 .\mvnw test
 ```
 
-Last full run: **88 tests, 0 failures, 0 errors, 0 skipped** (about 1 minute; most of it is Spring context start-up).
+Last full run: **89 tests, 0 failures, 0 errors, 0 skipped** (about 1 minute; most of it is Spring context start-up).
 
 ## Test configuration
 
@@ -27,7 +27,7 @@ Last full run: **88 tests, 0 failures, 0 errors, 0 skipped** (about 1 minute; mo
 | `BuildingConfigTest` (6) | Unit | The demo building has 3 floors, 20–25 spaces and the required space types; it is labelled fictional and simulated; incidents reference real scenarios; overlapping rooms and duplicate codes are rejected |
 | `ScenarioTest` (11) | Unit (fake `ScenarioContext`) | 8 scenarios with unique ids; **every scenario reverts exactly what it changed**; specific effects of each scenario; fallback to a room of the same type when a code is missing |
 | `SimulationDeterminismTest` (4) | Engine with mocked repositories | Same seed gives an identical history; a different seed differs; one reading per room per 15 minutes; readings carry the scenario id during history incidents |
-| `TwinApiIntegrationTest` (21) | Spring Boot + MockMvc + H2 | Security (401, 403 by role, CSRF); twin model labelled SIMULATED; idempotent seeding; history for every room; analytics from stored data, with parameter validation; incidents in analytics; forecasts; lights change lux and power and are persisted; a faulty device cannot be switched until repaired; 404s; scenario catalogue; ventilation failure → CO₂ > 1000 + alert → stop restores; equipment fault → faults + rising temperature → baseline repairs; empty-room waste → alert; high occupancy → over-capacity alert; the drill empties the building and ends by itself; heatwave; invalid requests → 400; assistant answers from data |
+| `TwinApiIntegrationTest` (22) | Spring Boot + MockMvc + H2 | Security (401, 403 by role, CSRF); twin model labelled SIMULATED; idempotent seeding; history for every room; analytics from stored data, with parameter validation; incidents in analytics; forecasts; lights change lux and power and are persisted; a faulty device cannot be switched until repaired; 404s; scenario catalogue; ventilation failure → CO₂ > 1000 + alert → stop restores; equipment fault → faults + rising temperature → baseline repairs; empty-room waste → alert (also when the lab is busy at the start); high occupancy → over-capacity alert; the drill empties the building and ends by itself; heatwave; invalid requests → 400; assistant answers from data |
 | `TwinSpaceApplicationTests` (1) | Smoke | The application context starts |
 
 ## Front-end verification (manual, browser)
