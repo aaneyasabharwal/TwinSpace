@@ -422,9 +422,16 @@ public class TwinEngine {
         return Math.max(0.2, r.width * r.height / 50_000.0);
     }
 
-    /** People switch things on when they arrive and sometimes forget to switch them off when they leave. */
+    /** Share of rooms where the last person out switches everything off. */
+    private static final double TIDY_LEAVER = 0.75;
+
+    /**
+     * People switch things on when they arrive. When a room empties, the last person usually switches everything
+     * off; otherwise roughly half of the devices are left running (the source of energy-waste alerts).
+     */
     private void occupantBehaviour(Room r, RoomTelemetry t, List<Device> ds, boolean occupied, boolean justLeft) {
         int people = t.people();
+        double offChance = justLeft ? (rnd.nextDouble() < TIDY_LEAVER ? 1 : 0.5) : 0;
         for (Device d : ds) {
             if (d.status == DeviceStatus.FAULT || d.isEssential()) continue;
             if (occupied && d.status == DeviceStatus.OFF) {
@@ -437,7 +444,7 @@ public class TwinEngine {
                     default -> false;
                 };
                 if (wants) setStatus(d, DeviceStatus.ON);
-            } else if (justLeft && d.status == DeviceStatus.ON && rnd.nextDouble() < 0.7) {
+            } else if (justLeft && d.status == DeviceStatus.ON && rnd.nextDouble() < offChance) {
                 setStatus(d, DeviceStatus.OFF);
             }
         }
@@ -537,8 +544,9 @@ public class TwinEngine {
 
         List<Device> running = ds.stream().filter(d -> d.isOn() && !d.isEssential()).toList();
         String wKey = "W:" + r.id;
-        if (!occupied && !running.isEmpty() && t.emptyMinutes >= Alert.WASTE_EMPTY_MINUTES) {
-            double w = running.stream().mapToDouble(d -> deviceWatts.getOrDefault(d.id, 0.0)).sum();
+        double wastedW = running.stream().mapToDouble(d -> deviceWatts.getOrDefault(d.id, 0.0)).sum();
+        if (!occupied && wastedW >= Alert.WASTE_MIN_WATTS && t.emptyMinutes >= Alert.WASTE_EMPTY_MINUTES) {
+            double w = wastedW;
             alerts.raise(wKey, Kind.ENERGY_WASTE, Severity.INFO, r.id, null, "Energy waste in " + r.name,
                     String.format("%d device%s left on in an empty room (%.1f kW)", running.size(),
                             running.size() > 1 ? "s" : "", w / 1000), at);

@@ -14,6 +14,8 @@ final class Alert {
     static final double TEMP_CLEAR_MARGIN = 0.7;
     static final int CO2_WARN = 1000, CO2_CRIT = 1500, CO2_CLEAR = 950;
     static final int WASTE_EMPTY_MINUTES = 30;
+    /** Below this, devices left on (a fan, a display) are not worth an alert. */
+    static final double WASTE_MIN_WATTS = 300;
 
     enum Kind {
         HIGH_TEMP("High temperature", "Occupied room at 29 °C or above (server room 26 °C); critical at 32 °C "
@@ -21,7 +23,7 @@ final class Alert {
         CO2("Air quality", "CO₂ at 1000 ppm or above; critical at 1500 ppm. Clears below 950 ppm."),
         DEVICE_FAULT("Device fault", "A device stopped responding. Critical for server-room equipment. "
                 + "Clears when the device is repaired."),
-        ENERGY_WASTE("Energy waste", "Non-essential devices still on after a room has been empty for 30 "
+        ENERGY_WASTE("Energy waste", "At least 300 W of non-essential devices still on after a room has been empty for 30 "
                 + "simulated minutes. Clears when they are switched off or people return."),
         OVER_CAPACITY("Over capacity", "More people in a room than its rated capacity."),
         ANOMALY("Anomaly", "Temperature or CO₂ changing far faster than this room's own recent pattern "

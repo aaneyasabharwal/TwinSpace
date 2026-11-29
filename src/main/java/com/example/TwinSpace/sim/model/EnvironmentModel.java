@@ -19,6 +19,8 @@ public final class EnvironmentModel {
 
     /** Outdoor CO2 concentration, ppm. */
     public static final double OUTDOOR_CO2 = 420;
+    /** Cooling one AC unit can deliver, °C per minute in a room of normalised area 1.0. */
+    public static final double AC_COOLING_PER_MIN = 0.22;
 
     /**
      * Synthetic outdoor temperature: a daily sine wave (coolest around 03:00, warmest around 15:00) around
@@ -53,7 +55,8 @@ public final class EnvironmentModel {
         temp += dt * 0.02 * heatKw / area;
         double acLoad = 0;
         if (acRunning > 0) {
-            double capacity = acRunning * 0.14 / area * dt;
+            // Each AC removes up to 0.22 °C per minute from a typical (area 1.0) room.
+            double capacity = acRunning * AC_COOLING_PER_MIN / area * dt;
             double removal = Math.min(capacity, Math.max(0, temp - setpoint));
             temp -= removal;
             acLoad = capacity > 0 ? removal / capacity : 0;

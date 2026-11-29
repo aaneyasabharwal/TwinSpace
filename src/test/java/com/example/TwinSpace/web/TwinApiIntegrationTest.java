@@ -164,6 +164,11 @@ class TwinApiIntegrationTest {
     void switchingLightsChangesLightAndPower() throws Exception {
         Room r = room("206");
         Device lights = devices.findByRoomId(r.id).stream().filter(d -> d.type == DeviceType.LIGHTING).findFirst().orElseThrow();
+        // Empty the room first: occupants in the simulation switch lights on by themselves.
+        mvc.perform(put("/api/rooms/" + r.id + "/occupancy").with(OPERATOR).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"value\":0}")).andExpect(status().isOk());
+        advance(10);
+        assertEquals(0, live("206").occupancy());
         mvc.perform(post("/api/devices/" + lights.id + "/power").with(OPERATOR).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content("{\"on\":false}")).andExpect(status().isOk());
         advance(5);
@@ -175,6 +180,8 @@ class TwinApiIntegrationTest {
         assertTrue(on.lux() > off.lux() + 300, "lights add ~380 lux: " + off.lux() + " -> " + on.lux());
         assertTrue(on.power() >= off.power() + lights.ratedWatts * 0.9, "lights add their rated power");
         assertEquals(DeviceStatus.ON, devices.findById(lights.id).orElseThrow().status, "state is persisted");
+        mvc.perform(put("/api/rooms/" + r.id + "/occupancy").with(OPERATOR).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"value\":null}")).andExpect(status().isOk());
     }
 
     @Test
